@@ -1,0 +1,50 @@
+# apps/worker — AGENTS.md
+
+A long-running Node process that consumes BullMQ jobs. For each watch check it runs: fetch → extract → diff → match → email. This is where the product's correctness lives.
+
+Package: `@job-alerts/worker`. Root rules in `/AGENTS.md` still apply.
+
+## Commands
+
+```bash
+pnpm --filter @job-alerts/worker dev        # run against local Redis/Postgres
+pnpm --filter @job-alerts/worker test       # Vitest
+pnpm exec vitest run --project worker extract      # extractor fixture tests only
+```
+
+## Map
+
+- `fetch/`: HTTP client (robots.txt, User-Agent, per-domain rate limit, ETag/Last-Modified), with Playwright fallback.
+- `extract/`: one module per strategy, returning a common `Posting[]`.
+- `diff/`: compares postings with the stored set by stable posting key.
+- `match/`: applies include/exclude keywords using the rules in `packages/shared`.
+- `notify/`: Resend email rendering and sending, plus alert dedupe.
+- `jobs/`: BullMQ processors. Keep these thin and call the modules above.
+
+## Watch-loop rules
+
+- **First fetch of a watch = baseline.** Store the postings and send no alert.
+- Each posting has a **stable key**. Alerts are deduplicated on (watch, posting key).
+- Fetch failures update the watch's health status. They never throw past the job, and they never alert users about postings.
+- An unchanged page (304, or identical content) exits early without re-extracting.
+
+## Scraping and email safety
+
+- Use plain HTTP first and Playwright only when HTTP can't get the postings. Cap concurrent browser sessions.
+- Honour `robots.txt`, send a descriptive `User-Agent`, and enforce per-domain rate limits.
+- Extraction order: hiring-platform JSON feed → schema.org `JobPosting` → CSS selectors → LLM (Later tier, don't build yet).
+- Before adding a new site type or parser, check the site's terms.
+- Every email includes a working one-click unsubscribe.
+
+## Testing
+
+- Extractor tests use saved pages in `test-fixtures/careers-pages/`, loaded with `loadFixture` from `@job-alerts/test-utils`, never live URLs. Format and workflow: `docs/testing.md`.
+- To fix a parser, add or refresh a fixture first, write a failing test, then fix the parser.
+- Tests that need real Postgres or Redis are named `*.int.test.ts` and run with `pnpm test:int`, not `pnpm test`.
+- Watch-loop tests must cover baseline, no-change, new posting, keyword match, exclusion, duplicate and page failure.
+- Mock Resend and the network. Use real Redis/Postgres only in integration tests.
+
+## Done also means
+
+- No new outbound request path bypasses the fetch layer's robots/rate-limit checks.
+- The extractor change ships with a fixture and a test.

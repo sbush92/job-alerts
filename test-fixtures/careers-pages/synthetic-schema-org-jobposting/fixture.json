@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://careers.example.com/jobs",
+  "capturedAt": "2026-12-06",
+  "contentType": "text/html",
+  "strategy": "schema-org",
+  "notes": "One schema.org JobPosting JSON-LD block per job, alongside a visible list. JSON-LD URLs are relative and must resolve against the page URL. An Organization JSON-LD block is not a posting."
+}

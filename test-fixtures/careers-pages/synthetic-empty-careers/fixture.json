@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://careers.example.net/",
+  "capturedAt": "2026-12-06",
+  "contentType": "text/html",
+  "strategy": "css-selectors",
+  "notes": "A careers page with no open roles: an empty ul.jobs and a 'no openings' message. Use it for watch-check AC-2 (empty baseline) and AC-16 (page suddenly empty)."
+}

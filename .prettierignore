@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+job-alerts/
+test-fixtures/
+coverage/
+.next/
+dist/
+# Exported from Claude Docs; keep its formatting as-is
+job-notification-app-project-plan.md
+playwright-report/
+test-results/
+blob-report/

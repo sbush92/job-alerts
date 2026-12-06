@@ -68,16 +68,16 @@ Web (Next.js) --> API (Fastify) --> PostgreSQL
               Worker: fetch -> extract -> diff -> email
 ```
 
-| Area | Planned technology | Responsibility |
-| --- | --- | --- |
-| Web | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui | Dashboard, watch management, authentication UX |
-| API | Fastify, Zod | Typed watch and keyword APIs |
-| Worker | Separate Node.js/TypeScript process | Fetch, extract, deduplicate, match, and notify |
-| Database | PostgreSQL, Drizzle ORM | Users, watches, postings, and watch health |
-| Queue | BullMQ on Redis | Scheduling, retries, backoff, and rate limiting |
-| Email | Resend | Transactional alert emails |
-| Observability | Pino, Sentry | Logs and error monitoring |
-| PWA | Serwist | Installation and service-worker support |
+| Area          | Planned technology                                  | Responsibility                                  |
+| ------------- | --------------------------------------------------- | ----------------------------------------------- |
+| Web           | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui | Dashboard, watch management, authentication UX  |
+| API           | Fastify, Zod                                        | Typed watch and keyword APIs                    |
+| Worker        | Separate Node.js/TypeScript process                 | Fetch, extract, deduplicate, match, and notify  |
+| Database      | PostgreSQL, Drizzle ORM                             | Users, watches, postings, and watch health      |
+| Queue         | BullMQ on Redis                                     | Scheduling, retries, backoff, and rate limiting |
+| Email         | Resend                                              | Transactional alert emails                      |
+| Observability | Pino, Sentry                                        | Logs and error monitoring                       |
+| PWA           | Serwist                                             | Installation and service-worker support         |
 
 The web application and API manage user-facing state. A scheduler queues one check per watch, while the worker performs slower fetching and extraction work independently so a broken or slow career page cannot block the website.
 
@@ -192,13 +192,13 @@ Planned agent roles include a planner, implementer, reviewer, and test writer. A
 
 ## Roadmap
 
-| Phase | Scope | Exit gate |
-| --- | --- | --- |
-| Foundations and harness | Monorepo, CI, local Docker setup, database schema, saved career-page fixtures | An agent opens passing CI without human edits |
-| MVP: core loop | Magic-link sign-in, watch management, fetchers, extraction, diff, matching, email | First live alert, then five users watching twenty pages |
-| v1: coverage and reliability | Platform feeds, Playwright fallback, health alerts, digest, filters | Two clean weeks with at least 90% detection and under 1% duplicates |
-| Mobile and polish | PWA, onboarding, accessibility, performance, privacy and unsubscribe audit | Launch checklist complete |
-| Later | LLM extraction, browser extension, resume scoring | Prioritize from beta usage |
+| Phase                        | Scope                                                                             | Exit gate                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Foundations and harness      | Monorepo, CI, local Docker setup, database schema, saved career-page fixtures     | An agent opens passing CI without human edits                       |
+| MVP: core loop               | Magic-link sign-in, watch management, fetchers, extraction, diff, matching, email | First live alert, then five users watching twenty pages             |
+| v1: coverage and reliability | Platform feeds, Playwright fallback, health alerts, digest, filters               | Two clean weeks with at least 90% detection and under 1% duplicates |
+| Mobile and polish            | PWA, onboarding, accessibility, performance, privacy and unsubscribe audit        | Launch checklist complete                                           |
+| Later                        | LLM extraction, browser extension, resume scoring                                 | Prioritize from beta usage                                          |
 
 ## Risks
 
