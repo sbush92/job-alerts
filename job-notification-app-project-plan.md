@@ -106,7 +106,7 @@ Each phase ends at a gate that must pass before the next begins. Dates assume on
 
 | Phase | Scope | Exit gate |
 | --- | --- | --- |
-| Foundations and harness | Monorepo, CLAUDE.md, CI, local Docker setup, database schema, ten saved career pages as test fixtures | An agent opens a pull request that passes CI with no human edits |
+| Foundations and harness | Monorepo, AGENTS.md, CI, local Docker setup, database schema, ten saved career pages as test fixtures | An agent opens a pull request that passes CI with no human edits |
 | MVP: the core loop | Magic-link sign-in, watch create and edit, fetcher, schema.org and selector extractors, diff, keyword matching, Resend email, dashboard | M1: first real alert from a live page. M2: five users watching twenty pages |
 | v1: coverage and reliability | Hiring-platform feeds, Playwright fallback, health alerts, digest, location and remote filters, per-domain rate limits | M3: two clean weeks with at least 90% of new postings detected and under 1% duplicate alerts |
 | Mobile and polish | PWA install, web push, onboarding, accessibility pass, performance budget, privacy policy and unsubscribe audit | M4: launch checklist complete |
@@ -118,7 +118,7 @@ Make the repository the agent's whole world: everything it needs to plan, build,
 
 | Layer | Set up | Why |
 | --- | --- | --- |
-| Project memory | A short CLAUDE.md at the root and one per package: commands, architecture map, conventions, definition of done | The agent starts every session with the same context |
+| Project memory | A short AGENTS.md at the root and one per package: commands, architecture map, conventions, definition of done | The agent starts every session with the same context |
 | Specs first | One markdown spec per feature in docs/specs, with acceptance criteria that become tests | Agents work best from spec to tests to code |
 | Fast feedback | One `pnpm check` command (typecheck, lint, unit tests) that runs in about a minute locally, in a pre-commit hook and in CI | The loop only works if checking is cheap |
 | Test pyramid | Vitest unit tests; extractor tests against saved HTML fixtures; Playwright end-to-end tests | Fixtures let an agent fix a parser without touching live sites |
@@ -128,7 +128,7 @@ Make the repository the agent's whole world: everything it needs to plan, build,
 | Connected tools (MCP) | GitHub for issues and pull requests, read-only Postgres on the dev database, Playwright for checking the UI, Sentry for errors | The agent verifies its own work instead of guessing |
 | Pull-request loop | Agent opens a PR; CI runs check and end-to-end tests; a reviewer agent comments; a human merges | Keeps a person at the one irreversible step |
 | Guardrails | Sandboxed environment, permission allowlist, no production credentials, an iteration cap per task, human review of every database migration | Limits the cost of a bad run |
-| Learning loop | Weekly retro: which tasks needed human fixes, then update CLAUDE.md, skills and tests | The harness improves as the project grows |
+| Learning loop | Weekly retro: which tasks needed human fixes, then update AGENTS.md, skills and tests | The harness improves as the project grows |
 
 **Autonomy ladder**
 
