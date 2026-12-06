@@ -1,8 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import { networkGuard, workspaceProjects } from './vitest.workspace-projects.ts';
 
-// Each workspace package with a vitest config (or test files) becomes its own project.
+// Unit and fixture tiers: `pnpm test`. See docs/testing.md.
 export default defineConfig({
   test: {
-    projects: ['apps/*', 'packages/*'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/*.int.test.ts'],
+    setupFiles: [networkGuard],
+    projects: workspaceProjects(),
   },
 });

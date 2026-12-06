@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://www.example.org/company/careers/",
+  "capturedAt": "2026-12-06",
+  "contentType": "text/html",
+  "strategy": "css-selectors",
+  "notes": "No structured data. Jobs are li.job-card inside ul.jobs. Edge cases: HTML entities, extra whitespace and line breaks in titles, non-ASCII text, relative and absolute links, and nav/footer links that are not jobs."
+}

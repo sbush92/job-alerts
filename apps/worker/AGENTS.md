@@ -9,7 +9,7 @@ Package: `@job-alerts/worker`. Root rules in `/AGENTS.md` still apply.
 ```bash
 pnpm --filter @job-alerts/worker dev        # run against local Redis/Postgres
 pnpm --filter @job-alerts/worker test       # Vitest
-pnpm --filter @job-alerts/worker test -- extractors   # extractor fixture tests only
+pnpm exec vitest run --project worker extract      # extractor fixture tests only
 ```
 
 ## Map
@@ -38,8 +38,9 @@ pnpm --filter @job-alerts/worker test -- extractors   # extractor fixture tests 
 
 ## Testing
 
-- Extractor tests use saved pages in `test-fixtures/careers-pages/`, never live URLs.
+- Extractor tests use saved pages in `test-fixtures/careers-pages/`, loaded with `loadFixture` from `@job-alerts/test-utils`, never live URLs. Format and workflow: `docs/testing.md`.
 - To fix a parser, add or refresh a fixture first, write a failing test, then fix the parser.
+- Tests that need real Postgres or Redis are named `*.int.test.ts` and run with `pnpm test:int`, not `pnpm test`.
 - Watch-loop tests must cover baseline, no-change, new posting, keyword match, exclusion, duplicate and page failure.
 - Mock Resend and the network. Use real Redis/Postgres only in integration tests.
 

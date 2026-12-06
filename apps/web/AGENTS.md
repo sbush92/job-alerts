@@ -23,7 +23,7 @@ pnpm test:e2e                            # Playwright (from root)
 
 ## Testing
 
-- Use Vitest for component logic. Playwright covers focused end-to-end flows only (sign-in, add watch, pause/delete), with the API mocked or seeded.
+- Use Vitest for component logic. Playwright covers focused end-to-end flows only (sign-in, add watch, pause/delete), with the API mocked or seeded. E2E tests live in the root `e2e/` folder as `*.e2e.ts` and run in desktop and mobile Chromium. See `docs/testing.md`.
 
 ## Done also means
 

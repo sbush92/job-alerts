@@ -8,7 +8,7 @@ Job-alerts: users add career-page URLs with include/exclude keywords; a worker p
 
 ## Status
 
-Bootstrapping. The check harness works (see `docs/specs/fast-feedback.md`), but no application packages exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
+Bootstrapping. The check harness (`docs/specs/fast-feedback.md`) and the test tiers (`docs/testing.md`) work, but no application packages exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
 
 ## Commands
 
@@ -20,12 +20,13 @@ pnpm check                            # format, lint, typecheck, unit tests (mus
 pnpm format                           # fix formatting
 pnpm lint                             # ESLint
 pnpm typecheck                        # tsc at root + each package's typecheck script
-pnpm test                             # Vitest, all packages
+pnpm test                             # Vitest unit + fixture tiers, all packages (no network)
+pnpm test:int                         # Vitest *.int.test.ts against local Postgres + Redis
 pnpm exec vitest run <path>           # one test file
 pnpm --filter @job-alerts/<pkg> <script>   # run one package's script
 docker compose up -d                  # planned: local Postgres + Redis
 pnpm dev                              # planned: web + api + worker in watch mode
-pnpm test:e2e                         # planned: Playwright, focused flows only
+pnpm test:e2e                         # Playwright, focused flows only (first: pnpm exec playwright install chromium)
 ```
 
 Run the narrowest check first (one package, one test file), then `pnpm check`. The pre-commit hook and CI both run `pnpm check`. Don't bypass the hook with `--no-verify`.
@@ -40,6 +41,8 @@ apps/api        Fastify + Zod: auth, watches, keywords, dashboard reads
 apps/worker     BullMQ consumer: fetch → extract → diff → match → email
 packages/shared Zod schemas, types, queue job payloads, keyword matching rules
 packages/db     Drizzle schema, migrations, DB client
+packages/test-utils  Dev-only: fixture loader, network guard for tests
+e2e             Playwright end-to-end tests (*.e2e.ts)
 docs/specs      One spec per feature, with acceptance criteria
 test-fixtures/careers-pages   Saved HTML/JSON pages for extractor tests
 ```
@@ -60,7 +63,7 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 - **Follow existing patterns.** Where none exists, choose the simplest maintainable TypeScript.
 - **Validate inputs** with Zod schemas from `packages/shared`. Don't duplicate them per app.
 - **Schema changes go through new migrations** in `packages/db`. Never edit or delete a migration that may have been applied.
-- **Tests run offline:** use fixtures and mocks, never live sites or services.
+- **Tests run offline:** use fixtures and mocks, never live sites or services. A guard fails any unit test that reaches a non-local host. Pick the lowest test tier that proves the criterion: see `docs/testing.md`.
 - **Prefer existing tooling** over adding dependencies.
 
 ## Definition of done
