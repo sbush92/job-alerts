@@ -37,25 +37,26 @@ Then `grep -rn "AC-1:" apps packages` finds the proof for any criterion. A crite
 
 ## Status values
 
-| Status | Meaning |
-| --- | --- |
-| `draft` | Being written. May have open questions. Don't implement. |
-| `approved` | Reviewed by a human. Ready for tests and code. |
-| `implemented` | Every acceptance criterion has a passing test. |
-| `superseded` | Replaced. Link the replacement at the top. |
+| Status        | Meaning                                                  |
+| ------------- | -------------------------------------------------------- |
+| `draft`       | Being written. May have open questions. Don't implement. |
+| `approved`    | Reviewed by a human. Ready for tests and code.           |
+| `implemented` | Every acceptance criterion has a passing test.           |
+| `superseded`  | Replaced. Link the replacement at the top.               |
 
 ## Index
 
 MVP specs, in rough build order. Write a spec just before you build the feature, not all at once.
 
-| Spec | Phase | Packages | Status |
-| --- | --- | --- | --- |
-| `monorepo-bootstrap` | Foundations | all | not written |
-| [`watch-check`](watch-check.md) | MVP | worker, db | approved |
-| `page-fetching` | MVP | worker | not written |
-| `posting-extraction` | MVP | worker | not written |
-| `keyword-matching` | MVP | shared | not written |
-| `alert-email` | MVP | worker | not written |
-| `auth-magic-link` | MVP | api, web | not written |
-| `watch-management` | MVP | api, web, shared | not written |
-| `watch-dashboard` | MVP | api, web | not written |
+| Spec                                | Phase       | Packages         | Status                               |
+| ----------------------------------- | ----------- | ---------------- | ------------------------------------ |
+| [`fast-feedback`](fast-feedback.md) | Foundations | all              | approved (AC-9 pending first CI run) |
+| `monorepo-bootstrap`                | Foundations | all              | not written                          |
+| [`watch-check`](watch-check.md)     | MVP         | worker, db       | approved                             |
+| `page-fetching`                     | MVP         | worker           | not written                          |
+| `posting-extraction`                | MVP         | worker           | not written                          |
+| `keyword-matching`                  | MVP         | shared           | not written                          |
+| `alert-email`                       | MVP         | worker           | not written                          |
+| `auth-magic-link`                   | MVP         | api, web         | not written                          |
+| `watch-management`                  | MVP         | api, web, shared | not written                          |
+| `watch-dashboard`                   | MVP         | api, web         | not written                          |

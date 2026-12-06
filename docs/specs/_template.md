@@ -1,7 +1,7 @@
 ---
-status: draft            # draft | approved | implemented | superseded
-phase: MVP               # Foundations | MVP | v1 | Mobile and polish | Later
-packages: []             # e.g. [worker, db]
+status: draft # draft | approved | implemented | superseded
+phase: MVP # Foundations | MVP | v1 | Mobile and polish | Later
+packages: [] # e.g. [worker, db]
 ---
 
 # <Feature name>

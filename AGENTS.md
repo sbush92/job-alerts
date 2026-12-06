@@ -8,21 +8,29 @@ Job-alerts: users add career-page URLs with include/exclude keywords; a worker p
 
 ## Status
 
-Bootstrapping: the monorepo is not set up yet, so the commands below are the **target contract**. The bootstrap PR must make each one real. Until a command exists, say so in your report. Don't treat it as passing.
+Bootstrapping. The check harness works (see `docs/specs/fast-feedback.md`), but no application packages exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
 
 ## Commands
 
+Node 26 (from `.nvmrc`) and pnpm (pinned in `packageManager`).
+
 ```bash
-pnpm install                          # install workspace
-docker compose up -d                  # local Postgres + Redis
-pnpm dev                              # web + api + worker in watch mode
+pnpm install                          # install workspace, set up the pre-commit hook
 pnpm check                            # format, lint, typecheck, unit tests (must pass before done)
+pnpm format                           # fix formatting
+pnpm lint                             # ESLint
+pnpm typecheck                        # tsc at root + each package's typecheck script
 pnpm test                             # Vitest, all packages
-pnpm test:e2e                         # Playwright, focused flows only
+pnpm exec vitest run <path>           # one test file
 pnpm --filter @job-alerts/<pkg> <script>   # run one package's script
+docker compose up -d                  # planned: local Postgres + Redis
+pnpm dev                              # planned: web + api + worker in watch mode
+pnpm test:e2e                         # planned: Playwright, focused flows only
 ```
 
-Run the narrowest check first (one package, one test file), then `pnpm check`.
+Run the narrowest check first (one package, one test file), then `pnpm check`. The pre-commit hook and CI both run `pnpm check`. Don't bypass the hook with `--no-verify`.
+
+A new package needs a `package.json` named `@job-alerts/<name>`, a `tsconfig.json` extending `../../tsconfig.base.json`, and a `typecheck` script (`tsc -p tsconfig.json`). Its `*.test.ts` files are picked up automatically.
 
 ## Architecture map
 

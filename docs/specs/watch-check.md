@@ -34,7 +34,7 @@ The product's core promise is a keyword-matched email soon after a job appears, 
 A BullMQ job `watch-check` with payload `{ watchId }` (schema in `packages/shared`) runs these steps:
 
 1. Load the watch. If it is paused or deleted, stop without doing anything.
-2. Fetch the page. If the result is *not modified* (HTTP 304 or identical content hash), record the check and stop.
+2. Fetch the page. If the result is _not modified_ (HTTP 304 or identical content hash), record the check and stop.
 3. Extract postings. Each posting has a stable `key`, a `title` and a `url`.
 4. If the watch has no baseline yet, store every posting as a baseline, set `baselinedAt` and stop. No alerts.
 5. Otherwise, postings whose key isn't stored for this watch are **new**. Store them all.
@@ -58,13 +58,13 @@ Test file: `apps/worker/src/jobs/watch-check.test.ts`. Fetch, clock and email ar
 
 ### No change
 
-- **AC-4:** Given a baselined watch, when the fetch reports *not modified*, then extraction doesn't run, no posting or alert rows are written, `lastCheckedAt` is updated and `lastChangedAt` is unchanged.
+- **AC-4:** Given a baselined watch, when the fetch reports _not modified_, then extraction doesn't run, no posting or alert rows are written, `lastCheckedAt` is updated and `lastChangedAt` is unchanged.
 
 ### New postings
 
 - **AC-5:** Given a baselined watch, when a check finds a new posting that matches the keywords, then the posting is stored, exactly **1** email is sent to the watch owner containing its title, URL and matched keyword(s), and `lastChangedAt` is updated.
 - **AC-6:** Given a baselined watch, when a check finds a new posting that matches no include keyword, then the posting is stored and **0** emails are sent.
-- **AC-7:** Given a baselined watch, when a new posting matches an include keyword *and* an exclude keyword, then the posting is stored and **0** emails are sent.
+- **AC-7:** Given a baselined watch, when a new posting matches an include keyword _and_ an exclude keyword, then the posting is stored and **0** emails are sent.
 - **AC-8:** Given a baselined watch, when one check finds several new matching postings, then **1** email is sent that lists all of them. (Decision 1.)
 
 ### Duplicates
@@ -104,7 +104,7 @@ Resolved with the product owner on 2026-12-06.
 
 ## Dependencies
 
-- `page-fetching`: provides fetch results, including *not modified* and failure types.
+- `page-fetching`: provides fetch results, including _not modified_ and failure types.
 - `posting-extraction`: provides postings with stable keys.
 - `keyword-matching`: the include/exclude decision.
 - `alert-email`: sending, content and unsubscribe handling.
