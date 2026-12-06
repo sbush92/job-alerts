@@ -15,7 +15,10 @@
     "test": "vitest run --passWithNoTests",
     "test:int": "vitest run --config vitest.int.config.ts --passWithNoTests",
     "test:e2e": "playwright test",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:generate": "pnpm --filter @job-alerts/db generate",
+    "db:migrate": "pnpm --filter @job-alerts/db migrate",
+    "dev": "pnpm --filter @job-alerts/worker dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

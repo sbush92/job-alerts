@@ -11,8 +11,13 @@ pnpm --filter @job-alerts/shared test
 pnpm --filter @job-alerts/shared typecheck
 ```
 
+## Map
+
+- `src/queue.ts`: queue names and job payload schemas (`WATCH_CHECK_QUEUE`, `watchCheckPayloadSchema`).
+
 ## Conventions
 
+- ESLint enforces that this package imports no Node built-ins, no `process` and no other workspace packages.
 - Code here is pure and isomorphic. It has no Node-only APIs, no I/O, no DB, no Redis and no env access, because it runs in the browser too.
 - Define the Zod schema first and derive types with `z.infer`. Don't hand-write duplicate interfaces.
 - Queue job payloads are defined here so that producer and consumer can't drift apart.
