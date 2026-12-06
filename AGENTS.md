@@ -47,7 +47,7 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 
 ## Conventions
 
-- **Specs first:** write `docs/specs/<feature>.md` with measurable acceptance criteria before implementing. Each criterion maps to a test.
+- **Specs first:** follow `docs/specs/README.md`. Start a spec from `_template.md`, and implement only specs with `status: approved`. Name each test after its criterion (`it('AC-3: …')`).
 - **Keep changes small and focused.** Leave unrelated fixes out.
 - **Follow existing patterns.** Where none exists, choose the simplest maintainable TypeScript.
 - **Validate inputs** with Zod schemas from `packages/shared`. Don't duplicate them per app.
@@ -59,7 +59,7 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 
 A change is done when every applicable item holds:
 
-1. A spec exists in `docs/specs/` and its acceptance criteria are covered by tests.
+1. An approved spec exists in `docs/specs/`, every acceptance criterion has a passing `AC-n:` test, and the spec's status is updated.
 2. `pnpm check` passes. Report the exact commands you ran and their results.
 3. Schema changes have a new migration, flagged for human review.
 4. Watch-loop changes test the baseline, no-change, new-posting, keyword match/exclude, duplicate and page-failure paths.
