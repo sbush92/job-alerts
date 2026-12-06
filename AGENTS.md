@@ -1,102 +1,82 @@
 # AGENTS.md
 
-## Project Purpose
+Job-alerts: users add career-page URLs with include/exclude keywords; a worker polls the pages, extracts postings, and emails deduplicated alerts for new matching jobs. A dashboard shows watch status and health.
 
-Build a mobile-friendly job notification app that:
+- Product and technical source of truth: `job-notification-app-project-plan.md`.
+- Build the **MVP tier only** unless the user or a roadmap gate says otherwise.
+- Each package has its own `AGENTS.md`. Read it before you edit that package.
 
-- Watches career pages supplied by users.
-- Extracts job postings reliably.
-- Matches new postings against include and exclude keywords.
-- Sends deduplicated email alerts.
-- Provides a dashboard for watch status and health.
+## Status
 
-Start with the MVP described in `job-notification-app-project-plan.md`. Do not expand scope into later features unless the user explicitly requests it or the roadmap milestones require it.
+Bootstrapping: the monorepo is not set up yet, so the commands below are the **target contract**. The bootstrap PR must make each one real. Until a command exists, say so in your report. Don't treat it as passing.
 
-## Architecture
-
-Use a one-repository TypeScript monorepo unless the repository structure or the project plan is explicitly changed.
-
-- **Web:** Next.js, React, TypeScript, Tailwind CSS, and shadcn/ui.
-- **API:** Fastify with Zod validation.
-- **Worker:** A separate long-running Node.js process for fetching, extraction, diffing, keyword matching, and email sending.
-- **Database:** PostgreSQL with Drizzle ORM.
-- **Queue and scheduler:** BullMQ on Redis.
-- **Email:** Resend.
-- **Testing:** Vitest for unit and integration tests; Playwright for end-to-end tests.
-- **Observability:** Pino logs and Sentry.
-
-Keep web, API, and worker deployable independently. Slow or failing career-page fetches must not block the web application or API.
-
-## Repository Rules
-
-- Treat `job-notification-app-project-plan.md` as the product and technical source of truth.
-- Write a markdown spec in `docs/specs/` with acceptance criteria before implementing a new feature.
-- Keep changes small and focused.
-- Prefer existing repository patterns. If a pattern does not exist, choose the simplest maintainable TypeScript implementation consistent with this document.
-- Share types and validation across packages where practical.
-- Add migrations for all database schema changes.
-- Never commit `.env` files, credentials, tokens, or production secrets.
-- Never alter or delete a migration that may already be applied. Create a new migration for schema corrections.
-
-## Scraping and Email Safety
-
-- Fetch pages with plain HTTP before Playwright.
-- Read and honour `robots.txt`, identify the bot with a descriptive `User-Agent`, and enforce per-domain rate limits.
-- Prefer hiring-platform JSON feeds, then schema.org `JobPosting` markup, CSS-selector extractors, and finally LLM-assisted extraction.
-- Use ETags and `Last-Modified` headers where supported.
-- Cache page content when possible and cap concurrent headless-browser work.
-- Baseline on the first fetch for a watch: store existing postings without alerting.
-- Use a stable key for each posting and deduplicate alerts.
-- Include an unsubscribe mechanism in every email.
-- Do not add or remove users, watches, database rows, credentials, or external resources unless the task requires it.
-
-## Development Workflow
-
-1. Read the relevant spec and project plan.
-2. Identify the smallest behavior that satisfies the request.
-3. Add or update focused tests before or alongside implementation.
-4. Implement the change.
-5. Run the narrowest relevant checks, then the repository-wide `pnpm check` command when available.
-6. Review the diff for scope, security, migrations, and generated files.
-7. Report validation results and any unresolved risks.
-
-Do not claim success until validation is complete.
-
-## Specs and Tests
-
-- Store feature specifications in `docs/specs/<feature-name>.md`.
-- Acceptance criteria must be measurable and should map to tests.
-- Use Vitest for pure functions, API behavior, queue behavior, and data transformations.
-- Save career-page HTML and JSON fixtures for extractor tests. Do not make unit or parser tests depend on live websites.
-- Test the baseline, no-change, new-posting, keyword-match, duplicate, and page-failure paths for the core watch loop.
-- Use Playwright for focused end-to-end flows, not for broad unit-level coverage.
-- Test behavior, not implementation details.
-
-## Validation
-
-Use the repository's existing package scripts and tools. The intended one-command local check is:
+## Commands
 
 ```bash
-pnpm check
+pnpm install                          # install workspace
+docker compose up -d                  # local Postgres + Redis
+pnpm dev                              # web + api + worker in watch mode
+pnpm check                            # format, lint, typecheck, unit tests (must pass before done)
+pnpm test                             # Vitest, all packages
+pnpm test:e2e                         # Playwright, focused flows only
+pnpm --filter @job-alerts/<pkg> <script>   # run one package's script
 ```
 
-The check should cover formatting, linting, typechecking, and unit tests. Run it in pre-commit and CI once the harness exists.
+Run the narrowest check first (one package, one test file), then `pnpm check`.
 
-At the implementation stage, document the exact commands used for validation and include failures or limitations.
+## Architecture map
 
-## Pull Requests
+```text
+apps/web        Next.js dashboard (UI only; talks to api over HTTP)
+apps/api        Fastify + Zod: auth, watches, keywords, dashboard reads
+apps/worker     BullMQ consumer: fetch → extract → diff → match → email
+packages/shared Zod schemas, types, queue job payloads, keyword matching rules
+packages/db     Drizzle schema, migrations, DB client
+docs/specs      One spec per feature, with acceptance criteria
+test-fixtures/careers-pages   Saved HTML/JSON pages for extractor tests
+```
 
-- PR summaries must explain the behavior changed and why.
-- Include test evidence and migration details when relevant.
-- Keep unrelated fixes out of the PR.
-- Human review is required for every database migration.
-- Do not merge or push unless the user explicitly asks.
+Dependency rules:
 
-## Agent Boundaries
+- Apps may import from `packages/*`. Apps never import from each other.
+- `web` never touches the database or Redis directly.
+- Only `worker` makes outbound requests to career pages or sends email.
+- Web, API and worker deploy independently. A slow or failing career page must never block web or API.
 
-- Never expose, print, or modify secret values.
-- Never add production credentials or connect to production systems.
-- Never run destructive Git operations such as `reset --hard` or `checkout --` unless the user explicitly approves.
-- Never assume a live page or external service is available; use fixtures and mocks for tests.
-- Ask for clarification when the product behavior is ambiguous and could reasonably change scope.
-- Prefer existing tooling over adding dependencies.
+Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · BullMQ on Redis · Resend · Vitest, Playwright · Pino, Sentry.
+
+## Conventions
+
+- **Specs first:** write `docs/specs/<feature>.md` with measurable acceptance criteria before implementing. Each criterion maps to a test.
+- **Keep changes small and focused.** Leave unrelated fixes out.
+- **Follow existing patterns.** Where none exists, choose the simplest maintainable TypeScript.
+- **Validate inputs** with Zod schemas from `packages/shared`. Don't duplicate them per app.
+- **Schema changes go through new migrations** in `packages/db`. Never edit or delete a migration that may have been applied.
+- **Tests run offline:** use fixtures and mocks, never live sites or services.
+- **Prefer existing tooling** over adding dependencies.
+
+## Definition of done
+
+A change is done when every applicable item holds:
+
+1. A spec exists in `docs/specs/` and its acceptance criteria are covered by tests.
+2. `pnpm check` passes. Report the exact commands you ran and their results.
+3. Schema changes have a new migration, flagged for human review.
+4. Watch-loop changes test the baseline, no-change, new-posting, keyword match/exclude, duplicate and page-failure paths.
+5. The diff contains no secrets, `.env` files, generated noise or unrelated edits.
+6. The report states any unresolved risks or skipped checks.
+
+Don't claim success before validation is complete.
+
+## Boundaries
+
+- Never read, print or modify secret values. Never commit `.env` files or credentials.
+- Never connect to production systems or add production credentials.
+- Don't add or remove users, watches, DB rows or external resources unless the task requires it.
+- No destructive Git (`reset --hard`, `checkout --`, force push) without explicit approval.
+- Don't push, merge or open PRs unless asked. Every migration needs human review.
+- Ask before acting when product behaviour is ambiguous in a way that changes scope.
+
+## Pull requests
+
+Explain what behaviour changed and why. Include test evidence and any migration details.
