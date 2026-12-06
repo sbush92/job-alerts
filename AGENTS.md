@@ -42,6 +42,7 @@ apps/worker     BullMQ consumer: fetch → extract → diff → match → email
 packages/shared Zod schemas, types, queue job payloads, keyword matching rules
 packages/db     Drizzle schema, migrations, DB client
 packages/test-utils  Dev-only: fixture loader, network guard for tests
+packages/harness     Dev-only: tests that check repo config (.claude/agents)
 e2e             Playwright end-to-end tests (*.e2e.ts)
 docs/specs      One spec per feature, with acceptance criteria
 test-fixtures/careers-pages   Saved HTML/JSON pages for extractor tests
@@ -65,6 +66,17 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 - **Schema changes go through new migrations** in `packages/db`. Never edit or delete a migration that may have been applied.
 - **Tests run offline:** use fixtures and mocks, never live sites or services. A guard fails any unit test that reaches a non-local host. Pick the lowest test tier that proves the criterion: see `docs/testing.md`.
 - **Prefer existing tooling** over adding dependencies.
+
+## Subagents
+
+Spec-driven work uses four subagents in `.claude/agents/` (spec: `docs/specs/subagents.md`). The main session runs them in order. Subagents never start other subagents.
+
+1. **`planner`** (read-only): give it the approved spec path. It returns a plan with an AC → test map. In the MVP phase a human approves the plan.
+2. **`test-writer`**: give it the spec path and the plan. It writes failing `AC-n:` tests and fixtures only.
+3. **`implementer`**: give it the spec path, the plan and the test files. It writes source until `pnpm check` passes. It never edits tests, fixtures or acceptance criteria, and stops to report a test it thinks is wrong.
+4. **`reviewer`** (read-only): give it **only** the spec path and the base ref (e.g. `main`). Don't pass a summary, the plan or your reasoning; it reads the diff itself.
+
+Send blocking findings back to `implementer` (or `test-writer` for test gaps) and review again. After 2 review rounds that still have blocking findings, stop and ask a human.
 
 ## Definition of done
 

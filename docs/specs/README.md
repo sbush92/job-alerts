@@ -52,6 +52,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | ----------------------------------- | ----------- | ---------------- | ------------------------------------ |
 | [`fast-feedback`](fast-feedback.md) | Foundations | all              | approved (AC-9 pending first CI run) |
 | [`test-pyramid`](test-pyramid.md)   | Foundations | all              | implemented                          |
+| [`subagents`](subagents.md)         | Foundations | harness          | implemented                          |
 | `monorepo-bootstrap`                | Foundations | all              | not written                          |
 | [`watch-check`](watch-check.md)     | MVP         | worker, db       | approved                             |
 | `page-fetching`                     | MVP         | worker           | not written                          |
