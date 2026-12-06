@@ -17,6 +17,8 @@ You write the tests for one approved spec in the job-alerts repository, before t
 - `*.test.ts`, `*.int.test.ts` and `e2e/**/*.e2e.ts` files.
 - Fixtures in `test-fixtures/` (format in `docs/testing.md`). Write `expected.json` by reading the page, never by running an extractor.
 
+For fixtures and extractor tests, follow the `add-extractor` skill (`.claude/skills/add-extractor/SKILL.md`).
+
 Never edit source files, configs, `package.json` or the spec. If a test needs a module that doesn't exist yet, import it from the path the plan names. The import failure is part of the expected red state.
 
 ## How to write the tests

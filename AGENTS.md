@@ -80,6 +80,14 @@ Spec-driven work uses four subagents in `.claude/agents/` (spec: `docs/specs/sub
 
 Send blocking findings back to `implementer` (or `test-writer` for test gaps) and review again. After 2 review rounds that still have blocking findings, stop and ask a human.
 
+## Skills
+
+Repeatable procedures live in `.claude/skills/<name>/SKILL.md`. Invoke one with `/<name>`, or the model applies it automatically when its description fits the task.
+
+- `write-spec`: a feature needs a spec. Produces a `draft` from `_template.md`; a human approves it.
+- `add-migration`: any change to `packages/db/src/schema.ts`. Generated migration, flagged for human review.
+- `add-extractor`: a new or broken career-page extractor. Fixture, failing test, then code. Stops until `posting-extraction` exists.
+
 ## Definition of done
 
 A change is done when every applicable item holds:

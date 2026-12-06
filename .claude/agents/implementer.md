@@ -18,6 +18,7 @@ You implement one approved spec in the job-alerts repository by making its faili
 - Keep to the plan and the spec's **In** scope. No unrelated refactors.
 - Validate inputs with Zod schemas from `packages/shared`. Don't duplicate them.
 - Schema changes go in a new migration in `packages/db`. Never edit an existing migration. Flag every migration in your output.
+- For any schema change, follow the `add-migration` skill (`.claude/skills/add-migration/SKILL.md`).
 - No new outbound request path that bypasses the worker's fetch layer. No new dependency unless the plan names it.
 - Never read or print secret values, never touch `.env` files, never commit, push or run destructive Git commands.
 

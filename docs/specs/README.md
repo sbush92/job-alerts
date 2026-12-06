@@ -53,10 +53,11 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`fast-feedback`](fast-feedback.md)           | Foundations | all                | approved (AC-9 pending first CI run) |
 | [`test-pyramid`](test-pyramid.md)             | Foundations | all                | implemented                          |
 | [`subagents`](subagents.md)                   | Foundations | harness            | implemented                          |
+| [`skills`](skills.md)                         | Foundations | harness            | implemented                          |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md) | Foundations | shared, db, worker | implemented                          |
 | [`watch-check`](watch-check.md)               | MVP         | worker, db         | approved                             |
 | `page-fetching`                               | MVP         | worker             | not written                          |
-| `posting-extraction`                          | MVP         | worker             | not written                          |
+| [`posting-extraction`](posting-extraction.md) | MVP         | worker, shared     | draft                                |
 | `keyword-matching`                            | MVP         | shared             | not written                          |
 | `alert-email`                                 | MVP         | worker             | not written                          |
 | `auth-magic-link`                             | MVP         | api, web           | not written                          |
