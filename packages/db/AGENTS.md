@@ -10,6 +10,7 @@ Package: `@job-alerts/db`. Root rules in `/AGENTS.md` still apply.
 docker compose up -d --wait                # local Postgres (host port 5433; POSTGRES_PORT overrides)
 pnpm db:generate                           # create a migration from schema changes (no database needed)
 pnpm db:migrate                            # apply migrations to DATABASE_URL (the LOCAL database)
+pnpm db:readonly-role                      # create/update the SELECT-only role job_alerts_readonly on DATABASE_URL (local only)
 pnpm --filter @job-alerts/db test
 pnpm test:int                              # integration tests on a separate <dev database>_test database
 ```
@@ -20,6 +21,7 @@ pnpm test:int                              # integration tests on a separate <de
 - `src/client.ts`: `createDb(url)` returns `{ db, close }`. `src/migrate.ts`: `runMigrations({ databaseUrl })`.
 - `src/bin/migrate.ts`: the `pnpm db:migrate` CLI. Only `src/bin/` may read `process.env` in a package.
 - `src/admin.ts`: `prepareTestDatabase` (refuses a non-local `DATABASE_URL` with `assertLocalDatabaseUrl`, then drops, recreates and migrates `<db>_test`) and `recreateDatabase`. Used by the integration-test global setup only; never call them against a shared or remote server.
+- `src/readonly-role.ts`: `ensureReadonlyRole({ databaseUrl })` creates or updates the SELECT-only role for the Postgres MCP server (local URLs only, idempotent). CLI: `src/bin/readonly-role.ts`. Roles are cluster-wide, grants are per database; it is not a migration.
 - Integration tests use `<dev database>_test`, recreated and migrated at the start of each `pnpm test:int` run. Read its URL with `inject('databaseUrl')`.
 
 ## Rules
