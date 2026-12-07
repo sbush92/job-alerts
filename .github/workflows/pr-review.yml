@@ -17,6 +17,9 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      - name: Record the job start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -47,6 +50,10 @@ jobs:
               awk 'c >= 2 { print; next } /^---[[:space:]]*$/ { c++ }'
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
+      # Lets .claude/hooks/run.sh find Node from .nvmrc so the repository's hooks run.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -67,3 +74,17 @@ jobs:
           claude_args: >-
             --permission-mode default
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
+      - name: Require the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SINCE: ${{ steps.start.outputs.at }}
+          REPO: ${{ github.repository }}
+        run: |
+          count="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and .created_at >= \"$SINCE\")] | length" |
+            awk '{ n += $1 } END { print n + 0 }')"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::The reviewer posted no comment"
+            exit 1
+          fi
