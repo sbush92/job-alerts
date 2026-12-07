@@ -2,7 +2,8 @@
 // or rewrite history, or that add the `migration-reviewed` label. Merging and migration review are human steps. Prevents accidents; the `main` ruleset is the other layer.
 // The label rule looks at what a command does: `-l`/`--label`/`--add-label` count only on
 // `gh pr|issue create|new|edit`; `gh label` only for create, edit and clone; `gh api …/labels` only when it
-// writes (POST/PUT/PATCH, a field flag or `--input`; DELETE and reads are fine). A label denial gives
+// writes (POST/PUT/PATCH, a field flag or `--input`; DELETE and reads are fine; the last `-X`/`--method`
+// wins, as in gh; a write with `--input` or a `-F`/`--field` value `key=@file` is denied, as it can't be read). A label denial gives
 // LABEL_DENY_REASON, every other denial DENY_REASON.
 // Fails closed: if this script throws, settings.json (onFailure: block) blocks the tool call.
 //
@@ -204,15 +205,37 @@ function labelsAdded(args: string[]): string[] {
   return out.flatMap((v) => v.split(','));
 }
 
-/** The HTTP method given to `gh api` (`-X POST`, `-XPOST`, `--method POST`, `--method=POST`), upper-cased. */
+/** The HTTP method given to `gh api` (`-X POST`, `-XPOST`, `--method POST`, `--method=POST`), upper-cased. The last one wins, as in gh. */
 function apiMethod(args: string[]): string | undefined {
+  let method: string | undefined;
   for (let k = 0; k < args.length; k++) {
     const a = args[k] as string;
-    if (a === '-X' || a === '--method') return (args[k + 1] ?? '').toUpperCase();
+    if (a === '-X' || a === '--method') {
+      method = (args[++k] ?? '').toUpperCase();
+      continue;
+    }
+    if (GH_API_VALUE_FLAGS.has(a)) {
+      k++; // the value of another flag is never a method
+      continue;
+    }
     const m = /^(?:--method=|-X=?)(.+)$/s.exec(a);
-    if (m) return (m[1] as string).toUpperCase();
+    if (m) method = (m[1] as string).toUpperCase();
   }
-  return undefined;
+  return method;
+}
+
+/** True when a `-F`/`--field` value (separate, `=` or attached form) reads from a file (`key=@file`). */
+function fieldReadsFile(args: string[]): boolean {
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k] as string;
+    if (a === '-F' || a === '--field') {
+      if ((args[k + 1] ?? '').includes('=@')) return true;
+      continue;
+    }
+    const m = /^(?:--field=|-F)(.+)$/s.exec(a);
+    if (m && (m[1] as string).includes('=@')) return true;
+  }
+  return false;
 }
 
 const API_FIELD_FLAG = /^(?:-[fF]|--field|--raw-field|--input)(?:=|$)|^-[fF]./s;
@@ -258,7 +281,9 @@ function ghReason(args: string[]): string | undefined {
         args.some((a) => API_FIELD_FLAG.test(a));
       if (
         writes &&
-        (args.some((a) => API_INPUT_FLAG.test(a)) || args.some((a) => REVIEW_LABEL.test(a)))
+        (args.some((a) => API_INPUT_FLAG.test(a)) ||
+          fieldReadsFile(args) ||
+          args.some((a) => REVIEW_LABEL.test(a)))
       )
         return LABEL_DENY_REASON;
     }
