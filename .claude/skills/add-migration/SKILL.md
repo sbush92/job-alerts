@@ -24,7 +24,7 @@ Purpose: make a schema change as one new generated migration that applies to an 
 7. Run `pnpm db:generate` again. Check: it reports no changes and creates no new file.
 8. If the spec's data section is out of date, update it to match the schema. Do not touch acceptance criteria.
 9. Run `pnpm check`. Check: exit code 0.
-10. Report the migration file for human review.
+10. Report the migration file for human review. A human adds the `migration-reviewed` label to the PR after reading the SQL; the `migration-review` check fails without it. Never add the label yourself (the `guard-merge` hook denies it). A later push that adds or changes a migration fails the check again until a human re-applies the label.
 
 ## Stop and report if
 

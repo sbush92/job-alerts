@@ -316,7 +316,23 @@ describe('hooks', () => {
     }
   });
 
-  it('AC-15: denies Bash words that start with a dot and contain a glob character', () => {
+  it('guardrails AC-9: allows dot-leading words that cannot match a .env file name', () => {
+    for (const command of [
+      "jq '.jobs[0].steps[]' f.json",
+      "gh run view 1 --json jobs --jq '.jobs[]'",
+      "gh pr list --template '{{.number}}'",
+    ]) {
+      expectAllowed(guard('Bash', { command }));
+    }
+  });
+
+  it('guardrails AC-9: still denies dot-leading globs that can match a .env file name', () => {
+    for (const command of ['cat .e*', 'cat .[e]nv', 'cat {.env,x}', 'cat .*']) {
+      expectDenied(guard('Bash', { command }));
+    }
+  });
+
+  it('AC-15: denies Bash words that start with a dot and could glob to a .env file name', () => {
     for (const command of [
       'cat .*.development',
       'cat .en?.test',
@@ -330,7 +346,7 @@ describe('hooks', () => {
     }
   });
 
-  it('AC-15: allows Bash commands without a dot-file glob', () => {
+  it('AC-15: allows Bash commands without a dot-file glob that can match a .env file name', () => {
     for (const command of [
       'ls *.ts',
       'cat docs/*.md',

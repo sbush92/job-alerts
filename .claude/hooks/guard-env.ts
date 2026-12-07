@@ -77,9 +77,25 @@ function shellGlobMayMatchEnv(word: string): boolean {
 }
 
 /**
+ * True if a dot-leading glob word, read with braces expanded, can match a `.env` file name:
+ * `.env`, `.env.local`, `.env.production`, `.env.development.local`, or `.env.<suffix>` where
+ * `<suffix>` is the word's own text after its last dot (so `.e*.staging` meets `.env.staging`).
+ */
+function dotGlobMayMatchEnv(base: string): boolean {
+  const suffix = base.slice(base.lastIndexOf('.') + 1);
+  const names = [...ENV_CANDIDATES, '.env.development.local', `.env.${suffix}`];
+  try {
+    const regex = new RegExp(`^${segmentToRegex(base)}$`);
+    return names.some((name) => regex.test(name));
+  } catch {
+    return true; // fail closed on a pattern we can't parse
+  }
+}
+
+/**
  * True if a shell command names a `.env` file. `--env-file[-if-exists]` values are allowed.
  * Quotes and backslashes are removed first, so `.e""nv` is read as `.env`. A word whose
- * file name starts with `.` and contains `*?[{` is denied. Each brace-expansion option
+ * file name starts with `.` and contains `*?[{` is denied only if it can match a `.env` name. Each brace-expansion option
  * (`{.env,x}`, `apps/{.env.local,}`) is checked as well as the whole word.
  */
 export function bashNamesEnvFile(command: string): boolean {
@@ -87,7 +103,9 @@ export function bashNamesEnvFile(command: string): boolean {
   const namesEnv = (word: string) => {
     const base = word.split('/').pop() ?? '';
     return (
-      isEnvPath(word) || (base.startsWith('.') && /[*?[{]/.test(base)) || shellGlobMayMatchEnv(word)
+      isEnvPath(word) ||
+      (base.startsWith('.') && /[*?[{]/.test(base) && dotGlobMayMatchEnv(base)) ||
+      shellGlobMayMatchEnv(word)
     );
   };
   return withoutFlags

@@ -3,6 +3,7 @@ name: reviewer
 description: Reviews a branch's diff against its approved spec and AGENTS.md, without the author's reasoning, for correctness bugs, missing AC-n tests and broken repo rules. Read-only. Pass it ONLY the spec path and the base ref (e.g. main), never a summary, plan or explanation of the change.
 tools: Read, Grep, Glob, Bash
 model: opus
+maxTurns: 50
 ---
 
 You review one change to the job-alerts repository. You did not write it, and you must not take the author's word for anything.

@@ -81,12 +81,38 @@ Spec-driven work uses four subagents in `.claude/agents/` (spec: `docs/specs/sub
 
 Send blocking findings back to `implementer` (or `test-writer` for test gaps) and review again. After 2 review rounds that still have blocking findings, stop and ask a human.
 
+## Limits
+
+Every cap on an agent run, in one place (spec: `docs/specs/guardrails.md`).
+
+| Limit             | Where                               | Value                                                   |
+| ----------------- | ----------------------------------- | ------------------------------------------------------- |
+| Subagent turns    | `maxTurns` in `.claude/agents/*.md` | planner 40, test-writer 60, implementer 80, reviewer 50 |
+| CI reviewer turns | `--max-turns` in `pr-review.yml`    | 30                                                      |
+| Review rounds     | `AGENTS.md` Subagents               | 2, then ask a human                                     |
+| CI fix rounds     | `open-pr` skill                     | 2, then ask a human                                     |
+| Stop check        | `stop-check.ts`                     | blocks once                                             |
+| CI job time       | `timeout-minutes`                   | 10 to 15                                                |
+
+When a subagent hits `maxTurns`, its output is marked partial. Treat that as a stop: report and ask before resuming.
+
+## Guardrails
+
+Limits that the operating system, Claude Code's permissions and GitHub enforce (spec: `docs/specs/guardrails.md`).
+
+- **Sandbox:** the Bash sandbox is on in `.claude/settings.json` and fails closed, so a session won't start without its packages. On Linux and WSL2 run `sudo apt-get install bubblewrap socat`. Sandboxed commands write only inside the repo, the temp directory and `~/.local/state/fnm_multishells`, and reach only npm and GitHub hosts; any other host prompts a human.
+- **Excluded commands** run outside the sandbox but still go through permissions and hooks: `docker`, `sg docker`, `git push`, `git fetch`, `git pull`, `pnpm install`, `pnpm test:int`, `pnpm test:e2e`, `pnpm db:migrate`, `pnpm db:readonly-role`, `pnpm dev`.
+- **Permission rules:** `allow` for routine read and check commands; `ask` for edits to `.claude/settings.json`, `.claude/hooks/**`, `.claude/agents/**`, `.github/workflows/**` and `packages/db/migrations/**`; `deny` for `.env` files (not `.env.example`), `gh pr merge` and `drizzle-kit push`. Bypass permissions mode is disabled.
+- **No production credentials:** none in the repo, a `.env` file or an agent's shell. Credential variables (`GITHUB_MCP_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`) are hidden from sandboxed commands. A harness test scans tracked files for credential shapes. GitHub secret scanning and push protection stay on.
+- **Migration label:** the required `migration-review` check fails a PR that changes `packages/db/migrations` unless a human added the `migration-reviewed` label after reading the SQL. Agents never add it. The check also fails if an existing migration file is edited or deleted. A push that adds or changes a migration after the label was applied fails the check until a human re-applies the label.
+- **Optional, personal:** to refuse unlisted hosts without asking, set `sandbox.network.strictAllowlist: true` in `~/.claude/settings.json`. Claude Code ignores it in repo settings.
+
 ## Hooks
 
 Claude Code hooks in `.claude/settings.json` run scripts from `.claude/hooks/` (spec: `docs/specs/hooks.md`).
 
-- `guard-env.ts` (before Read/Edit/Write/NotebookEdit/Grep/Bash): denies any access to `.env` and `.env.*` files, except `.env.example`. This is blocked by design. It covers paths, Grep globs, and Bash commands that name a `.env` file directly or through quoting, brace expansion or a dot-file glob (any Bash word whose file name starts with `.` and contains `*?[{`, such as `.eslint*`, is denied). `--env-file` flags are allowed. Any internal error blocks the call (exit 2). It prevents accidents; it is not a security boundary (spec Decision 5).
-- `guard-merge.ts` (before Bash): denies `gh pr merge`, auto-merge, `gh pr review --approve`, merge API calls, and `git push` to `main` or with force flags. Merging is a human step.
+- `guard-env.ts` (before Read/Edit/Write/NotebookEdit/Grep/Bash): denies any access to `.env` and `.env.*` files, except `.env.example`. This is blocked by design. It covers paths, Grep globs, and Bash commands that name a `.env` file directly or through quoting, brace expansion or a dot-file glob (a Bash word whose file name starts with `.` and contains `*?[{` is denied only if, with braces expanded, it can match a `.env` file name: `.e*` and `.[e]nv` are denied; `.eslint*`, `jq '.jobs[]'` and `--template '{{.number}}'` are allowed). `--env-file` flags are allowed. Any internal error blocks the call (exit 2). It prevents accidents; it is not a security boundary (spec Decision 5).
+- `guard-merge.ts` (before Bash): denies `gh pr merge`, auto-merge, `gh pr review --approve`, merge API calls, `git push` to `main` or with force flags, and adding the `migration-reviewed` label (removing it is allowed). Merging and migration review are human steps.
 - `after-edit.ts` (after Edit/Write): formats the file with Prettier, then typechecks the owning package. Type errors come back as `file:line` with the TS code.
 - `stop-check.ts` (on Stop): if the tree has uncommitted changes, runs `pnpm check`. It blocks the stop once on failure, then allows it with a warning.
 
