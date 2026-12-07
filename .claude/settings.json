@@ -11,6 +11,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-merge.ts",
+            "onFailure": "block",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
