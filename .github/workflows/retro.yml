@@ -1,0 +1,33 @@
+name: Retro
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm retro:collect > "$RUNNER_TEMP/retro.md"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: >-
+          gh issue create --title "Retro: week of $(date -u +%F)"
+          --body-file "$RUNNER_TEMP/retro.md"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

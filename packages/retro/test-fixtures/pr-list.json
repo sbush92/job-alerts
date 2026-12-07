@@ -1,0 +1,4 @@
+[
+  { "number": 41, "title": "feat: clean change", "url": "https://github.com/o/r/pull/41", "mergedAt": "2026-12-03T10:00:00Z", "headRefName": "feat/clean" },
+  { "number": 42, "title": "fix: repair hook", "url": "https://github.com/o/r/pull/42", "mergedAt": "2026-12-04T10:00:00Z", "headRefName": "fix/hook" }
+]

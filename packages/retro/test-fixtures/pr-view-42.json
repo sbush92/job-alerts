@@ -1,0 +1,9 @@
+{
+  "commits": [
+    { "oid": "b1", "messageHeadline": "fix: repair hook", "messageBody": "Co-Authored-By: Claude Sonnet <noreply@anthropic.com>" },
+    { "oid": "b2", "messageHeadline": "tweak by hand", "messageBody": "" }
+  ],
+  "comments": [
+    { "author": { "login": "github-actions" }, "body": "## Review: round 1\n\n**Verdict:** changes requested" }
+  ]
+}

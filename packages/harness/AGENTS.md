@@ -21,6 +21,7 @@ pnpm --filter @job-alerts/harness typecheck
 - `hooks.test.ts`: the `hooks` spec's AC-1 to AC-7 and AC-10 to AC-19 (AC-8 is a live-session procedure, AC-9 is the `pnpm check` run); runs the hook commands against a throwaway project under the system temp dir and the scripts in `.claude/hooks/` as child processes.
 - `pr-loop.test.ts`: the `pr-loop` spec's harness criteria (AC-1 to AC-8): PR template, `open-pr` skill, `ci.yml`, `pr-review.yml`, `AGENTS.md`, and the `guard-merge` hook run as a child process.
 - `guardrails.test.ts`: the `guardrails` spec's AC-1 to AC-8 and AC-10: sandbox and permission rules in `.claude/settings.json`, the credential scan of `git ls-files`, `maxTurns` caps, the `migration-review` workflow and `.github/scripts/migration-review.sh` (run against temp git repos), and the `guard-merge` label rule. AC-9 lives in `hooks.test.ts`.
+- `learning-loop.test.ts`: the `learning-loop` spec's harness criteria (AC-6 to AC-8, AC-11): the `retro` skill, `docs/retros/`, the `AGENTS.md` section and commands, and `.github/workflows/retro.yml`. The `collect` logic is tested in `packages/retro`.
 - `mcp.test.ts`: the `connected-tools` spec's harness criteria (AC-1 to AC-5, AC-8, AC-10): reads `.mcp.json` and `AGENTS.md` only, never starts a server.
 
 ## Conventions
