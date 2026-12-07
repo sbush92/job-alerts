@@ -29,3 +29,4 @@ pnpm --filter @job-alerts/harness typecheck
 - Keep agent frontmatter flat (`key: value`, `tools` comma-separated). The parser doesn't read nested YAML.
 - Changing an agent's role, tools or model is a behaviour change: update `docs/specs/subagents.md` and these tests in the same change.
 - Skill frontmatter is flat too (`name`, `description`). Skill bodies may name only `pnpm` scripts and repo paths that exist.
+- A test that runs a repo script as a child process starts it from a clean env. Drop `GIT_*`, plus the GitHub Actions variables `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH` and `GITHUB_OUTPUT`: in CI they describe the real PR event. Set them explicitly in the cases that need one (see `cleanEnv` in `guardrails.test.ts`).

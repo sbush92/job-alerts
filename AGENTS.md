@@ -107,6 +107,11 @@ Limits that the operating system, Claude Code's permissions and GitHub enforce (
 - **Permission rules:** `allow` for routine read and check commands; `ask` for edits to `.claude/settings.json`, `.claude/hooks/**`, `.claude/agents/**`, `.github/workflows/**` and `packages/db/migrations/**`; `deny` for `.env` files (not `.env.example`), `gh pr merge` and `drizzle-kit push`. Bypass permissions mode is disabled.
 - **No production credentials:** none in the repo, a `.env` file or an agent's shell. Credential variables (`GITHUB_MCP_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`) are hidden from sandboxed commands. A harness test scans tracked files for credential shapes. GitHub secret scanning and push protection stay on.
 - **Migration label:** the required `migration-review` check fails a PR that changes `packages/db/migrations` unless a human added the `migration-reviewed` label after reading the SQL. Agents never add it. The check also fails if an existing migration file is edited or deleted. A push that adds or changes a migration after the label was applied fails the check until a human re-applies the label.
+- **Git inside the sandbox:** `.git/config` and `.claude/` (settings, hooks, skills, agents) are read-only to Bash.
+  - Branch with `git switch --no-track -c <branch> origin/main`, and push with `git push origin <branch>` (no `-u`).
+  - `git stash`, a rebase, and a switch to a branch whose `.claude/` files differ all fail halfway. Recover with `git reset -q` then `git restore .`. To set work aside, copy the files to `$TMPDIR`. If a `.claude/` file is in the way, do the other branch's work in a clone under `$TMPDIR`.
+  - Stage named files and commit with `git commit -F <file>`. Never use `git commit -a`: it sets `GIT_INDEX_FILE`, which breaks the hooks tests in the pre-commit check.
+- **CI reviewer:** runs with the sandbox off (`--settings` in `claude_args`, guardrails Decision 7), because GitHub's runners can't start it. It loads `.claude/` from the base branch, so a change to settings or hooks reaches CI only after it merges.
 - **Optional, personal:** to refuse unlisted hosts without asking, set `sandbox.network.strictAllowlist: true` in `~/.claude/settings.json`. Claude Code ignores it in repo settings.
 
 ## Hooks
@@ -145,7 +150,7 @@ The harness improves from its own mistakes (spec: `docs/specs/learning-loop.md`)
 
 MCP servers in `.mcp.json` (spec: `docs/specs/connected-tools.md`). Use them to check facts instead of guessing. Approve them once per person in `/mcp`.
 
-- `github`: read issues, pull requests and CI runs for this repo. Use it instead of guessing what an issue says or why CI failed. Read-only: the token is fine-grained and read-only, and the server gets `X-MCP-Readonly: true` and a toolset limit. Writes stay with `gh`, only when asked. Setup: export `GITHUB_MCP_TOKEN` in your own shell (a fine-grained, read-only token for this repository only; never put it in a file).
+- `github`: read issues, pull requests and CI runs for this repo. Use it instead of guessing what an issue says or why CI failed. Read-only: the token is fine-grained and read-only, and the server gets `X-MCP-Readonly: true` and a toolset limit. Writes stay with `gh`, only when asked. Setup: export `GITHUB_MCP_TOKEN` in your own shell (a fine-grained, read-only token for this repository only; never put it in a file, including `~/.bashrc`, and keep it out of shell history: `read -rs GITHUB_MCP_TOKEN && export GITHUB_MCP_TOKEN`).
 - `postgres`: query the local dev database to check what a change actually wrote. Read-only two ways: the server runs in restricted mode, and it connects as a SELECT-only role. Setup: `docker compose up -d --wait`, then `pnpm db:readonly-role` (idempotent, local URLs only). Override the connection with `MCP_DATABASE_URI`.
 - `playwright`: open a page and look at UI changes. Headless, throwaway profile, limited to `localhost` and `127.0.0.1` origins (not a security boundary). Serve the page locally first.
 - Sentry comes with the Observability row, once the apps send errors. There is no `sentry` entry yet.
@@ -177,3 +182,7 @@ Don't claim success before validation is complete.
 Explain what behaviour changed and why. Include test evidence and any migration details. The PR body follows `.github/pull_request_template.md`.
 
 The loop: when asked, the agent opens the PR with the `open-pr` skill; CI runs `check`, `e2e` and `integration`; the reviewer agent (`.github/workflows/pr-review.yml`) posts one comment; a human merges. Agents never merge, enable auto-merge or approve; the `guard-merge` hook blocks it. See `docs/specs/pr-loop.md`.
+
+- Merge only after every check has finished. Merging while a run is still going, or past a red check, puts what it would have caught on `main` (PR #8, fixed in #9).
+- When a required check fails for an infrastructure reason (a missing secret, a broken CI step), fix it in its own PR first. A check that is red by default stops being trusted.
+- This repository uses SHA-256 object IDs: `actions/checkout` must be v7 or later.
