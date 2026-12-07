@@ -146,7 +146,7 @@ interface HookGroup {
 }
 
 describe('hooks', () => {
-  it('AC-1: settings.json registers exactly the three hooks, with existing scripts and a fail-closed guard', () => {
+  it('AC-1: settings.json registers exactly the three events, with existing scripts and a fail-closed guard', () => {
     const file = join(REPO_ROOT, '.claude', 'settings.json');
     expect(existsSync(file)).toBe(true);
     const settings = JSON.parse(readFileSync(file, 'utf8')) as {
@@ -162,7 +162,7 @@ describe('hooks', () => {
     };
     for (const [event, want] of Object.entries(expected)) {
       const groups = hooks[event] ?? [];
-      expect(groups, event).toHaveLength(1);
+      expect(groups, event).toHaveLength(event === 'PreToolUse' ? 2 : 1);
       const group = groups[0]!;
       if (want.matcher !== undefined) expect(group.matcher, event).toBe(want.matcher);
       expect(group.hooks, event).toHaveLength(1);
@@ -172,6 +172,13 @@ describe('hooks', () => {
       expect(existsSync(join(HOOKS_DIR, want.script)), want.script).toBe(true);
     }
     expect(hooks.PreToolUse![0]!.hooks![0]!.onFailure).toBe('block');
+    const merge = hooks.PreToolUse![1]!;
+    expect(merge.matcher).toBe('Bash');
+    expect(merge.hooks).toHaveLength(1);
+    expect(merge.hooks![0]!.command).toContain('.claude/hooks/run.sh');
+    expect(merge.hooks![0]!.command).toContain('.claude/hooks/guard-merge.ts');
+    expect(merge.hooks![0]!.onFailure).toBe('block');
+    expect(existsSync(join(HOOKS_DIR, 'guard-merge.ts'))).toBe(true);
     expect(hooks.Stop![0]!.matcher).toBeUndefined();
   });
 

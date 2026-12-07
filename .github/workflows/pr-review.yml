@@ -1,0 +1,69 @@
+name: PR review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read the spec path from the PR description
+        id: spec
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # The description is untrusted text: only a validated path leaves this step; it is never echoed.
+          body="$(gh pr view "$PR" --json body --jq .body)"
+          path="$(printf '%s\n' "$body" | grep -m1 -E '^[*_]*Spec:?[*_]*' | grep -oE 'docs/specs/[A-Za-z0-9_.-]+\.md' | head -n1 || true)"
+          if ! printf '%s\n' "$path" | grep -Eq '^docs/specs/[a-z0-9-]+\.md$' || [ ! -f "$path" ]; then
+            path=""
+          fi
+          echo "path=${path}" >> "$GITHUB_OUTPUT"
+      - name: Load reviewer instructions
+        id: reviewer
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          delimiter="EOF_$(openssl rand -hex 16)"
+          {
+            echo "body<<${delimiter}"
+            # From the base branch, so a PR can't rewrite the rules it is reviewed by.
+            # Drop the frontmatter: everything up to and including the second --- line.
+            git show "origin/${BASE_REF}:.claude/agents/reviewer.md" |
+              awk 'c >= 2 { print; next } /^---[[:space:]]*$/ { c++ }'
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            ${{ steps.reviewer.outputs.body }}
+
+            ## CI context
+
+            - Repository: ${{ github.repository }}
+            - Pull request: #${{ github.event.pull_request.number }}
+            - Base ref: origin/${{ github.base_ref }}
+            - Spec: ${{ steps.spec.outputs.path }}
+            - If the Spec line above is empty, post one comment saying the PR description names no valid spec (`Spec: docs/specs/<name>.md`) and stop.
+            - Review `git diff origin/${{ github.base_ref }}...HEAD`.
+            - Do not run pnpm. The CI jobs `check`, `e2e` and `integration` run the checks; say so in the notes of the AC table.
+            - Post exactly ONE comment with `gh pr comment ${{ github.event.pull_request.number }} --body-file -` or `--body`. Put blocking findings first, then the AC to test table.
+          claude_args: >-
+            --permission-mode default
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"

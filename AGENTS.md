@@ -86,6 +86,7 @@ Send blocking findings back to `implementer` (or `test-writer` for test gaps) an
 Claude Code hooks in `.claude/settings.json` run scripts from `.claude/hooks/` (spec: `docs/specs/hooks.md`).
 
 - `guard-env.ts` (before Read/Edit/Write/NotebookEdit/Grep/Bash): denies any access to `.env` and `.env.*` files, except `.env.example`. This is blocked by design. It covers paths, Grep globs, and Bash commands that name a `.env` file directly or through quoting, brace expansion or a dot-file glob (any Bash word whose file name starts with `.` and contains `*?[{`, such as `.eslint*`, is denied). `--env-file` flags are allowed. Any internal error blocks the call (exit 2). It prevents accidents; it is not a security boundary (spec Decision 5).
+- `guard-merge.ts` (before Bash): denies `gh pr merge`, auto-merge, `gh pr review --approve`, merge API calls, and `git push` to `main` or with force flags. Merging is a human step.
 - `after-edit.ts` (after Edit/Write): formats the file with Prettier, then typechecks the owning package. Type errors come back as `file:line` with the TS code.
 - `stop-check.ts` (on Stop): if the tree has uncommitted changes, runs `pnpm check`. It blocks the stop once on failure, then allows it with a warning.
 
@@ -99,6 +100,7 @@ Repeatable procedures live in `.claude/skills/<name>/SKILL.md`. Invoke one with 
 
 - `write-spec`: a feature needs a spec. Produces a `draft` from `_template.md`; a human approves it.
 - `add-migration`: any change to `packages/db/src/schema.ts`. Generated migration, flagged for human review.
+- `open-pr`: finished spec work needs a pull request. Opens it from the template, watches CI, handles the reviewer's comment, hands the merge to a human.
 - `add-extractor`: a new or broken career-page extractor. Fixture, failing test, then code. Stops until `posting-extraction` exists.
 
 ## Connected tools
@@ -134,4 +136,6 @@ Don't claim success before validation is complete.
 
 ## Pull requests
 
-Explain what behaviour changed and why. Include test evidence and any migration details.
+Explain what behaviour changed and why. Include test evidence and any migration details. The PR body follows `.github/pull_request_template.md`.
+
+The loop: when asked, the agent opens the PR with the `open-pr` skill; CI runs `check`, `e2e` and `integration`; the reviewer agent (`.github/workflows/pr-review.yml`) posts one comment; a human merges. Agents never merge, enable auto-merge or approve; the `guard-merge` hook blocks it. See `docs/specs/pr-loop.md`.

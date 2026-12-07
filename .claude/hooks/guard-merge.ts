@@ -1,0 +1,268 @@
+// PreToolUse hook: deny Bash commands that merge, auto-merge or approve a PR, or that push to `main`
+// or rewrite history. Merging is a human step. Prevents accidents; the `main` ruleset is the other layer.
+// Fails closed: if this script throws, settings.json (onFailure: block) blocks the tool call.
+//
+// The command is read like the shell reads it (quotes, escapes, heredocs, separators), then rules
+// apply to the argv of commands whose program is `gh` or `git`. Quoted text never counts.
+// Shell keywords and grouping (`if`, `then`, `do`, `{`, `!` …), `VAR=value` assignments and the
+// wrappers `env`, `command`, `exec`, `sudo`, `time`, `nohup`, `timeout` and `xargs` are skipped first.
+// Known limits (as for guard-env): `gh` inside backticks, a quoted `$(…)` or `bash -c "…"`, a heredoc
+// fed to a shell, `sudo -u x gh`, aliases and scripts, and a GraphQL query read from a file
+// (`-F query=@file`) are not recognised.
+import { readFileSync } from 'node:fs';
+
+export const DENY_REASON =
+  'merging is a human step; see AGENTS.md Pull requests. Agents never merge, enable auto-merge, ' +
+  'approve a PR, push to main or force-push.';
+
+const SEPARATORS = new Set([';', '|', '&', '(', ')']);
+
+/** Split a shell command line into commands, each a list of unquoted, unescaped words. */
+export function splitCommands(input: string): string[][] {
+  const commands: string[][] = [];
+  let words: string[] = [];
+  let cur = '';
+  let inWord = false;
+  const heredocs: { delimiter: string; strip: boolean }[] = [];
+  const n = input.length;
+  let i = 0;
+
+  const endWord = () => {
+    if (inWord) words.push(cur);
+    cur = '';
+    inWord = false;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) commands.push(words);
+    words = [];
+  };
+  /** Read one shell word starting at `i` (quotes and escapes resolved); stops at unquoted space or operator. */
+  const readWord = (): string => {
+    let out = '';
+    while (i < n) {
+      const ch = input[i] as string;
+      if (/\s/.test(ch) || SEPARATORS.has(ch) || ch === '<' || ch === '>') break;
+      if (ch === "'") {
+        const end = input.indexOf("'", i + 1);
+        const stop = end < 0 ? n : end;
+        out += input.slice(i + 1, stop);
+        i = stop + 1;
+      } else if (ch === '"') {
+        i++;
+        while (i < n && input[i] !== '"') {
+          if (input[i] === '\\' && i + 1 < n && '"\\$`'.includes(input[i + 1] as string)) {
+            out += input[i + 1];
+            i += 2;
+          } else out += input[i++];
+        }
+        i++;
+      } else if (ch === '\\' && i + 1 < n) {
+        out += input[i + 1];
+        i += 2;
+      } else {
+        out += ch;
+        i++;
+      }
+    }
+    return out;
+  };
+
+  while (i < n) {
+    const c = input[i] as string;
+    if (c === "'" || c === '"' || c === '\\') {
+      if (c === '\\' && input[i + 1] === '\n') {
+        i += 2; // line continuation
+        continue;
+      }
+      inWord = true;
+      cur += readWord();
+    } else if (c === '\n') {
+      endCommand();
+      i++;
+      for (const { delimiter, strip } of heredocs.splice(0)) {
+        while (i < n) {
+          const nl = input.indexOf('\n', i);
+          const end = nl < 0 ? n : nl;
+          const line = input.slice(i, end);
+          i = end + 1;
+          if ((strip ? line.replace(/^\t+/, '') : line) === delimiter) break;
+        }
+      }
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      endWord();
+      i++;
+    } else if (SEPARATORS.has(c)) {
+      endCommand();
+      i++;
+    } else if (c === '#' && !inWord) {
+      while (i < n && input[i] !== '\n') i++;
+    } else if (c === '<' && input[i + 1] === '<' && input[i + 2] !== '<') {
+      endWord();
+      i += 2;
+      const strip = input[i] === '-';
+      if (strip) i++;
+      while (input[i] === ' ' || input[i] === '\t') i++;
+      heredocs.push({ delimiter: readWord(), strip });
+    } else {
+      inWord = true;
+      cur += c;
+      i++;
+    }
+  }
+  endCommand();
+  return commands;
+}
+
+const WRAPPERS = new Set(['env', 'command', 'exec', 'sudo', 'time', 'nohup']);
+const KEYWORDS = new Set([
+  'if',
+  'then',
+  'do',
+  'else',
+  'elif',
+  'while',
+  'until',
+  '!',
+  '{',
+  '}',
+  '(',
+  ')',
+]);
+const XARGS_VALUE_FLAGS = new Set(['-n', '-I', '-L', '-P', '-d', '-E', '-s', '-a']);
+const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+
+/** Drop leading shell keywords, `VAR=value` assignments and wrapper commands with their options. */
+function stripPrefixes(words: string[]): string[] {
+  let k = 0;
+  const at = (j: number) => words[j] as string;
+  while (k < words.length) {
+    const w = at(k);
+    if (KEYWORDS.has(w) || ASSIGNMENT.test(w)) k++;
+    else if (w === 'timeout') {
+      k++;
+      while (k < words.length && at(k).startsWith('-')) {
+        const flag = at(k);
+        k += /^-[sk]$/.test(flag) ? 2 : 1;
+      }
+      k++; // the duration
+    } else if (w === 'xargs') {
+      k++;
+      while (k < words.length && at(k).startsWith('-') && at(k) !== '-') {
+        const flag = at(k);
+        k += XARGS_VALUE_FLAGS.has(flag) ? 2 : 1;
+      }
+    } else if (WRAPPERS.has(w)) {
+      k++;
+      while (k < words.length && (at(k).startsWith('-') || ASSIGNMENT.test(at(k)))) k++;
+    } else break;
+  }
+  return words.slice(k);
+}
+
+/** Words that are not flags and not the value of a flag that takes one. */
+function positionals(args: string[], valueFlags: Set<string>): string[] {
+  const out: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k] as string;
+    if (a.startsWith('-') && a !== '-') {
+      if (valueFlags.has(a)) k++;
+    } else out.push(a);
+  }
+  return out;
+}
+
+const GH_VALUE_FLAGS = new Set(['-R', '--repo', '--hostname']);
+const GH_API_VALUE_FLAGS = new Set([
+  '-X', '--method', '-f', '--raw-field', '-F', '--field', '-H', '--header', '-q', '--jq',
+  '-t', '--template', '--input', '--hostname', '--cache', '-p', '--preview',
+]); // prettier-ignore
+const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const GIT_PUSH_VALUE_FLAGS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+
+function ghDenied(args: string[]): boolean {
+  const pos = positionals(args, GH_VALUE_FLAGS);
+  if (pos[0] === 'pr') {
+    if (pos[1] === 'merge') return true;
+    if (pos[1] === 'review')
+      return args.some((a) => a === '-a' || a === '--approve' || a.startsWith('--approve='));
+    return false;
+  }
+  if (pos[0] === 'api') {
+    const paths = positionals(args, GH_API_VALUE_FLAGS).slice(1);
+    if (paths.some((p) => /\/pulls\/\d+\/merge\b/.test(p) || /\/merges\b/.test(p))) return true;
+    return args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a));
+  }
+  return false;
+}
+
+function isMainRef(arg: string): boolean {
+  const ref = arg.replace(/^\+/, '');
+  return (
+    ref === 'main' ||
+    ref === 'refs/heads/main' ||
+    ref.endsWith(':main') ||
+    ref.endsWith(':refs/heads/main')
+  );
+}
+
+function gitDenied(args: string[]): boolean {
+  const pos = positionals(args, GIT_VALUE_FLAGS);
+  if (pos[0] !== 'push') return false;
+  const rest = args.slice(args.indexOf('push') + 1);
+  for (const arg of rest) {
+    if (
+      arg === '--force' ||
+      arg.startsWith('--force-with-lease') ||
+      arg === '--mirror' ||
+      arg === '--all'
+    )
+      return true;
+    if (/^-[a-zA-Z]+$/.test(arg) && arg.includes('f')) return true;
+  }
+  return positionals(rest, GIT_PUSH_VALUE_FLAGS).some(
+    (arg) => arg.startsWith('+') || isMainRef(arg),
+  );
+}
+
+function commandDenied(words: string[]): boolean {
+  const argv = stripPrefixes(words);
+  const program = (argv[0] ?? '').split('/').pop();
+  const args = argv.slice(1);
+  if (program === 'gh') return ghDenied(args);
+  if (program === 'git') return gitDenied(args);
+  return false;
+}
+
+export function bashMergesOrForces(command: string): boolean {
+  return splitCommands(command).some(commandDenied);
+}
+
+if (import.meta.main) {
+  try {
+    const payload = JSON.parse(readFileSync(0, 'utf8')) as {
+      tool_name?: string;
+      tool_input?: Record<string, unknown>;
+    };
+    const command = payload.tool_input?.['command'];
+    if (
+      (payload.tool_name ?? 'Bash') === 'Bash' &&
+      typeof command === 'string' &&
+      bashMergesOrForces(command)
+    ) {
+      console.log(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: DENY_REASON,
+          },
+        }),
+      );
+    }
+  } catch (error) {
+    // Fail closed: exit 2 blocks the tool call.
+    console.error(`guard-merge: internal error: ${String(error)}`);
+    process.exit(2);
+  }
+}
