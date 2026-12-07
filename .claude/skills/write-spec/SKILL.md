@@ -22,7 +22,7 @@ Purpose: produce `docs/specs/<feature-slug>.md` with `status: draft`. A human ap
 4. Fill in the problem and the scope. Every **Out** item says where it goes instead (another spec, a later tier, or "not planned"). Check: no Out item is bare.
 5. Write the acceptance criteria as `AC-1`, `AC-2`, and so on, each Given / When / Then with a value someone can observe (a count, a stored field, an HTTP status, an email sent or not sent). Check: no vague words such as "fast" or "reliable" without a number.
 6. Cover failure paths, not only the happy path. Check: at least one criterion per failure the plan row mentions.
-7. Name the test file that proves each criterion. Check: every criterion names one. A criterion checked by a manual procedure says so and describes the procedure.
+7. Name the test file that proves each criterion. Check: every criterion names one. A criterion checked by a manual procedure says so and describes the procedure. If only a human can run it (outside the sandbox, on GitHub, in their own shell), give the exact commands so they can run them up front.
 8. Number criteria once and never renumber. When you drop one, keep the number and write `~~AC-4~~ (removed: reason)`. Check: numbers are unique and ascending.
 9. List every undecided product question under open questions, each with a default you would use. Check: no question lacks a default. Do not guess at product behaviour silently.
 10. Add a row to the index table in `docs/specs/README.md` (spec link, phase, packages, status `draft`). If a "not written" row exists for this feature, replace it. Check: the row is present and the status matches the spec.
