@@ -126,7 +126,8 @@ describe('connected-tools', () => {
     const origins = args[i + 1]!.split(';').filter(Boolean);
     expect(origins.length).toBeGreaterThan(0);
     for (const o of origins) {
-      const host = new URL(o.replace('*', '1')).hostname;
+      // A wildcard (host or port) becomes a placeholder so the origin parses as a URL.
+      const host = new URL(o.replaceAll('*', '1')).hostname;
       expect(['localhost', '127.0.0.1']).toContain(host);
     }
   });
