@@ -442,6 +442,10 @@ describe('guardrails', () => {
       // eslint-disable-next-line no-restricted-properties -- children inherit the parent env
       const env: NodeJS.ProcessEnv = { ...process.env };
       for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+      // In GitHub Actions these describe the real PR event, which the script reads.
+      // Tests set them explicitly when they need an event.
+      for (const key of ['GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_OUTPUT'])
+        delete env[key];
       return { ...env, ...extra };
     };
     const temps: string[] = [];
