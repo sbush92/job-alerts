@@ -728,9 +728,15 @@ describe('guardrails', () => {
       const text = read('.github/workflows/pr-review.yml');
       const claudeAt = text.search(/uses:\s*anthropics\/claude-code-action@/);
       expect(claudeAt).toBeGreaterThan(-1);
-      const settings = /^\s*settings:\s*'([^'\n]*)'\s*$/m.exec(text.slice(claudeAt));
-      expect(settings, 'a settings input on the Claude step').not.toBeNull();
-      expect(JSON.parse(settings![1]!)).toEqual({ sandbox: { enabled: false } });
+      // The action's `settings` input ranks below .claude/settings.json, so the
+      // override must be a command-line --settings flag in claude_args.
+      const step = text.slice(claudeAt);
+      expect(step).not.toMatch(/^\s*settings:/m);
+      const args = /claude_args:\s*>-\n((?:[ \t]+\S[^\n]*\n?)+)/.exec(step);
+      expect(args, 'claude_args on the Claude step').not.toBeNull();
+      const flag = /--settings\s+'([^'\n]*)'/.exec(args![1]!);
+      expect(flag, 'a --settings flag in claude_args').not.toBeNull();
+      expect(JSON.parse(flag![1]!)).toEqual({ sandbox: { enabled: false } });
       // Debug output must not ship: the repo is public.
       expect(text).not.toMatch(/show_full_output:\s*true/);
       // The project settings keep the sandbox on for local sessions.
