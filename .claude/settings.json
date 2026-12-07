@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Grep|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-env.ts",
+            "onFailure": "block",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after-edit.ts",
+            "timeout": 60,
+            "statusMessage": "Formatting and typechecking"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run.sh \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-check.ts",
+            "timeout": 180,
+            "statusMessage": "Running pnpm check"
+          }
+        ]
+      }
+    ]
+  }
+}

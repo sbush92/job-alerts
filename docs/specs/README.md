@@ -54,6 +54,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`test-pyramid`](test-pyramid.md)             | Foundations | all                | implemented                          |
 | [`subagents`](subagents.md)                   | Foundations | harness            | implemented                          |
 | [`skills`](skills.md)                         | Foundations | harness            | implemented                          |
+| [`hooks`](hooks.md)                           | Foundations | harness            | implemented                          |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md) | Foundations | shared, db, worker | implemented                          |
 | [`watch-check`](watch-check.md)               | MVP         | worker, db         | approved                             |
 | `page-fetching`                               | MVP         | worker             | not written                          |

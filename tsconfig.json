@@ -5,5 +5,5 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["*.ts", "*.js", "e2e"]
+  "include": ["*.ts", "*.js", "e2e", ".claude/hooks/*.ts"]
 }
