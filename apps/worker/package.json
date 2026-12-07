@@ -1,0 +1,23 @@
+{
+  "name": "@job-alerts/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "node --env-file-if-exists=../../.env src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@job-alerts/db": "workspace:*",
+    "@job-alerts/shared": "workspace:*",
+    "bullmq": "^6.7.12",
+    "ioredis": "^6.1.0",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@job-alerts/test-utils": "workspace:*"
+  }
+}

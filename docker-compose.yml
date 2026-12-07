@@ -1,0 +1,35 @@
+# Local development only: Postgres and Redis for `pnpm dev` and `pnpm test:int`.
+# The credentials are local defaults, not secrets. Never point this at production.
+name: job-alerts
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: job_alerts
+      POSTGRES_PASSWORD: job_alerts
+      POSTGRES_DB: job_alerts
+    ports:
+      # Host port 5433 by default, so a locally installed Postgres on 5432 doesn't clash.
+      - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/, so mount the parent.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U job_alerts -d job_alerts']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

@@ -14,6 +14,10 @@ pnpm exec vitest run --project worker extract      # extractor fixture tests onl
 
 ## Map
 
+- `main.ts`: reads env, wires logger, DB and Redis, starts the workers, logs `worker ready`. `env.ts`: `parseEnv` (errors name variables, never print values). `runtime.ts`: `startWorkers` and `registerShutdown`. `registry.ts` and `processors.ts`: queue name to `{ schema, process(payload, deps) }`, empty until `watch-check`.
+
+Planned layout for the watch loop:
+
 - `fetch/`: HTTP client (robots.txt, User-Agent, per-domain rate limit, ETag/Last-Modified), with Playwright fallback.
 - `extract/`: one module per strategy, returning a common `Posting[]`.
 - `diff/`: compares postings with the stored set by stable posting key.
