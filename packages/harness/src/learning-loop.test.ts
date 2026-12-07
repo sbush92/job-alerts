@@ -179,6 +179,15 @@ describe('learning-loop', () => {
       expect(text).toMatch(/gh issue create[\s\S]*--body-file/);
     });
 
+    it('AC-5 (retro-collect-accuracy): the issue title uses the date 7 days ago, not today', () => {
+      const text = yml();
+      const start = text.indexOf('gh issue create');
+      expect(start).toBeGreaterThanOrEqual(0);
+      const create = text.slice(start).split(/\n\s*env:/)[0] ?? '';
+      expect(create).toContain("$(date -u -d '7 days ago' +%F)");
+      expect(create).not.toContain('$(date -u +%F)');
+    });
+
     it('AC-11: GH_TOKEN is not set at workflow or job level, only on steps', () => {
       const lines = yml().split('\n');
       lines.forEach((line, i) => {

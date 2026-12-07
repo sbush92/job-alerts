@@ -1,1 +1,1 @@
-[{ "workflowName": "CI", "conclusion": "success" }]
+[{ "workflowName": "CI", "conclusion": "success", "headSha": "a1" }]

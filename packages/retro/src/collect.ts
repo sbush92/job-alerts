@@ -3,7 +3,7 @@ export interface PrCommit {
   messageHeadline: string;
   messageBody: string;
   /** Parent count. `gh pr view` doesn't report it, so the CLI passes 1 unless it knows better. */
-  parents: number;
+  parents?: number;
 }
 
 export interface PrData {
@@ -14,7 +14,7 @@ export interface PrData {
   headRefName: string;
   commits: PrCommit[];
   comments: { author: string; body: string }[];
-  runs: { workflowName: string; conclusion: string }[];
+  runs: { workflowName: string; conclusion: string; headSha?: string }[];
 }
 
 export type Flag =
@@ -36,9 +36,18 @@ const REVIEW_BOT = 'github-actions';
 const normalizeLogin = (login: string): string => login.replace(/\[bot\]$/, '');
 const CI_WORKFLOWS = new Set(['CI', 'PR review']);
 
-/** A merge commit has 2 or more parents, or (when the parent count is unknown) a "Merge " headline. */
+const MERGE_HEADLINES = [
+  'Merge branch ',
+  'Merge remote-tracking branch ',
+  'Merge pull request ',
+  'Merge commit ',
+];
+
+/** A merge commit has 2 or more parents (missing = 1), or a headline git writes for merges. */
 function isMerge(commit: PrCommit): boolean {
-  return commit.parents >= 2 || commit.messageHeadline.startsWith('Merge ');
+  return (
+    (commit.parents ?? 1) >= 2 || MERGE_HEADLINES.some((p) => commit.messageHeadline.startsWith(p))
+  );
 }
 
 export function summarizePr(pr: PrData): PrSummary {
@@ -55,15 +64,21 @@ export function summarizePr(pr: PrData): PrSummary {
     c.body.toLowerCase().includes('**verdict:** changes requested'),
   ).length;
 
+  // A branch name can be reused by later PRs, so count only runs on this PR's own commits.
+  const oids = new Set(pr.commits.map((c) => c.oid));
   const ciFailures = pr.runs.filter(
-    (r) => r.conclusion === 'failure' && CI_WORKFLOWS.has(r.workflowName),
+    (r) =>
+      r.conclusion === 'failure' &&
+      CI_WORKFLOWS.has(r.workflowName) &&
+      r.headSha !== undefined &&
+      oids.has(r.headSha),
   ).length;
 
   const flags: Flag[] = [];
   if (humanCommits > 0) flags.push('human-commits');
   if (blockingRounds > 0) flags.push('blocking-review');
   if (ciFailures > 0) flags.push('ci-failures');
-  if (pr.title.toLowerCase().startsWith('fix')) flags.push('fix-follow-up');
+  if (/^fix(\(|!|:)/i.test(pr.title)) flags.push('fix-follow-up');
   if (blockingRounds >= 2 || ciFailures >= 2) flags.push('limit-hit');
 
   return {

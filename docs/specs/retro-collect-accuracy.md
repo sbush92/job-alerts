@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 phase: Foundations
 packages: [retro, harness]
 ---
@@ -35,7 +35,7 @@ The first retro (`docs/retros/2026-W49.md`) found that `pnpm retro:collect` misc
 
 ## Acceptance criteria
 
-Test file: `packages/retro/src/collect.test.ts` unless noted. All offline.
+Test file: `packages/retro/src/accuracy.test.ts` unless noted. All offline.
 
 - **AC-1:** Given two merged PRs with the same head branch, and four failed `CI` runs, two on each PR's own commit SHAs, then each PR has 2 CI failures, not 4. A failed run whose `headSha` matches none of the PR's commits isn't counted.
 - **AC-2:** Given commits with no `parents` field and these headlines, then:
@@ -45,10 +45,13 @@ Test file: `packages/retro/src/collect.test.ts` unless noted. All offline.
 - **AC-4:** Given a fake `gh` whose `pr list` returns exactly 100 items, then stderr has the warning naming `pr list` and the exit code is 0. With 99 items there is no warning.
 - **AC-5:** Given `.github/workflows/retro.yml`, then the `gh issue create` title uses a date computed as 7 days ago (`date -u -d '7 days ago' +%F`), not today. Test file: `packages/harness/src/learning-loop.test.ts`.
 - **AC-6:** `pnpm check` passes.
+- **AC-7:** Given a PR whose runs include 2 failed `CI` runs with no `headSha` and 1 on the PR's own commit, then the PR has 1 CI failure, and stderr has `warning: skipped 2 runs with no headSha`. The exit code is 0.
 
-## Open questions
+## Decisions
 
-- [ ] Should a run with no `headSha` (old `gh` versions) count? Default: no. It is skipped, and the warning names how many runs were skipped.
+Resolved with the product owner on 2026-12-07.
+
+1. **A run with no `headSha` isn't counted.** That happens with older `gh` versions. `retro:collect` writes `warning: skipped <n> runs with no headSha` to stderr and still exits 0 (AC-7).
 
 ## Dependencies
 
