@@ -126,7 +126,7 @@ Test file: `packages/harness/src/guardrails.test.ts` unless noted. All of them r
   - `pnpm test:int`: ran outside the sandbox and passed (4 files, 20 tests).
 - On PR #8:
   - `migration-review` passed (no migrations) and was added to ruleset 28761361's required checks, next to `check`, `e2e` and `integration`. Strict mode and admin bypass are unchanged.
-  - An agent's `gh pr edit 999999 --add-label migration-reviewed` was denied by `guard-merge`. The PR number doesn't exist on purpose. The deny message still talks only about merging; a clearer message is a follow-up.
+  - An agent's `gh pr edit 999999 --add-label migration-reviewed` was denied by `guard-merge`. The PR number doesn't exist on purpose. The deny message still talks only about merging; a clearer message is a follow-up. (Resolved by AC-15.)
 - **Pending:**
   - The CI reviewer running with the sandbox on. `claude-code-action` loads `.claude/` from the base branch, so PR #8's own review ran with `main`'s settings, which had no sandbox. The first PR after the merge shows whether `bwrap` starts on the runner.
   - The owner creates the `migration-reviewed` label. Agents can't, by design.
@@ -138,6 +138,19 @@ Test file: `packages/harness/src/guardrails.test.ts` unless noted. All of them r
 AC-13 was added after the first review.
 
 - **AC-13:** Given the migration-review script on a `pull_request` `synchronize` event (`GITHUB_EVENT_NAME`, and `GITHUB_EVENT_PATH` pointing at a payload with `before` and `after`), when the push itself changes files under `packages/db/migrations/`, then it exits 1 even with the label, saying "New migration changes since the last review: a human must re-check the SQL and re-apply the migration-reviewed label". It also writes `void_label=true` to `$GITHUB_OUTPUT` (when set). A workflow step that runs only when that output is true then **removes the `migration-reviewed` label** from the PR with the workflow's `GITHUB_TOKEN` (`gh api -X DELETE …/issues/<n>/labels/migration-reviewed`). After that every run just checks whether the label is present: another label, `reopened` or a later push can't make an old approval count again, and only a human can put the label back (`guard-merge` denies it to agents). Label changes made with `GITHUB_TOKEN` don't start new workflow runs, so the failed run stays red until the human re-adds the label. (Amended after the second review, Decision 5.) The tests also tighten AC-1: each `credentials.envVars` entry is `{ name, mode: "deny" }`. AC-4's URL scan covers tests and docs too, allowing only the made-up hosts they use.
+- **AC-14 (after the first retro; approved by the product owner on 2026-12-07; the `new` aliases were added after review round 1):** Given a Bash payload, when `guard-merge` runs, then it allows these read-only commands that name the label:
+  - `gh pr list -l migration-reviewed`, `gh pr list --label migration-reviewed`, `gh issue list -l migration-reviewed` and `gh search prs --label migration-reviewed`;
+  - `gh label list -S migration-reviewed` and `gh label view migration-reviewed`;
+  - `gh api repos/o/r/labels/migration-reviewed` and `gh api repos/o/r/issues/7/labels` with no write method and no field flags.
+
+  It still denies every AC-8 command, plus:
+  - `gh pr create -l migration-reviewed`, `gh issue create --label migration-reviewed`, their aliases `gh pr new -l migration-reviewed` and `gh issue new --label migration-reviewed`, and `gh issue edit 7 --add-label migration-reviewed`;
+  - `gh label edit bug --name migration-reviewed` and `gh label clone o/other` (clone copies labels, including this one);
+  - `gh api repos/o/r/issues/7/labels --input labels.json`, which carries no label text.
+
+  Test file: `packages/harness/src/guardrails.test.ts`.
+
+- **AC-15 (after the first retro; approved by the product owner on 2026-12-07):** Given a denied label command, then the deny reason says that adding `migration-reviewed` is a human step after reading the SQL, and names `AGENTS.md` Guardrails. Denied merge, approve and push commands (`gh pr merge 7`, `gh pr review 7 --approve`, `git push origin main`, `git push --force`) keep the existing reason. Test file: `packages/harness/src/guardrails.test.ts`.
 
 ## Decisions
 
@@ -148,7 +161,13 @@ Resolved with the product owner on 2026-12-06.
 3. **Edits to guardrail files and migrations ask a person** (`ask` rules on settings, hooks, agents, workflows and migrations).
 4. **The CI reviewer fix shipped first** as PR #7 (pr-loop AC-12). This spec adds only the sandbox packages and `--max-turns` to `pr-review.yml`, and tightens the AC-12 test (the start-time filter), as PR #7's review asked. It also closes out pr-loop: that spec's AC-9 results and its `implemented` status.
 5. **A new push of migration changes voids the label** (after the first review). The `migration-review` job removes the label itself, so the approval really is gone: the check judges state (is the label there?), not the event that started the run. Only a human re-adds it. The job needs `pull-requests: write` for this. It runs only for this repository's own PRs, because PRs from forks get a read-only token. Chosen after the second review showed that, with the label left in place, any later event (another label, `reopened`, a README-only push) turned the check green again.
-6. **`guard-merge`'s label rule is text-only.** `gh api …/labels --input file.json` and a GraphQL `addLabelsToLabelable` call with a label ID get past it. The required check and the label removal are the real control. `-l`/`--label` are denied on every `gh` command, including read-only `gh pr list -l migration-reviewed`. Narrowing that needs an edit to the protected hooks folder, so it's left for later.
+6. **`guard-merge`'s label rule is text-only.** A GraphQL `addLabelsToLabelable` call with a label ID gets past it. The required check and the label removal are the real control. After the first retro (AC-14), the rule looks at what a command does, not at the words it contains:
+   - `-l`/`--label` count only on `gh pr create`, `gh pr edit`, `gh issue create` and `gh issue edit` (and the `new` alias of `create`);
+   - `gh label` counts only for `create`, `edit` and `clone`;
+   - `gh api` on a `…/labels` path counts only when it writes: `-X`/`--method` POST, PUT or PATCH, or any `-f`, `-F`, `--field`, `--raw-field` or `--input` (gh then sends a POST). `--input` is denied even without the label text, because the file can't be read.
+
+   Its deny message names the label rule (AC-15).
+
 7. **The CI reviewer runs without the sandbox** (after PR #9, product owner's choice). GitHub's runners block the nested user namespace the sandbox's seccomp step needs, so `pr-review.yml` passes `--settings '{"sandbox":{"enabled":false}}'` in `claude_args`. The action's `settings` input didn't work: it ranks below the project's `.claude/settings.json`, and the next run failed with "Sandbox required but unavailable … socat not installed". Command-line settings outrank project settings. The reviewer is still limited by:
    - a throwaway VM;
    - a read-only tool allowlist (`git diff/log/show`, `gh pr diff`, `gh pr comment`);
