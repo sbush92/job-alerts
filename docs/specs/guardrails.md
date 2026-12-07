@@ -36,7 +36,7 @@ Most of the earlier steps already prevent accidents in text (the `.env` and merg
 **Sandbox** (`.claude/settings.json`, `sandbox`):
 
 - `enabled: true`, `failIfUnavailable: true` (no silent fallback to unsandboxed), `allowUnsandboxedCommands: false` (the model can't opt a command out).
-- On Linux and WSL2 it needs `bubblewrap` and `socat`: `sudo apt-get install bubblewrap socat`. The CI reviewer workflow installs them too, because it loads the same settings.
+- On Linux and WSL2 it needs `bubblewrap` and `socat`: `sudo apt-get install bubblewrap socat`. The CI reviewer runs with the sandbox off instead (Decision 7): GitHub's runners can't start it.
 - Sandboxed commands can write only inside the repo and the temp directory, plus `~/.local/state/fnm_multishells` (fnm's per-shell links). Reads of `.env` files are denied by the `Read` deny rules below, which the sandbox also enforces; `.env.example` stays readable.
 - Network: `allowedDomains` is `registry.npmjs.org`, `github.com`, `api.github.com`, `codeload.github.com` and `*.githubusercontent.com`. Any other host prompts the human.
 - `credentials.envVars` denies `GITHUB_MCP_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` to sandboxed commands. MCP servers and hooks run outside the sandbox, so the GitHub MCP server still gets its token.

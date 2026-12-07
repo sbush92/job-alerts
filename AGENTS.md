@@ -28,6 +28,7 @@ docker compose up -d --wait           # local Postgres (host port 5433) + Redis 
 pnpm db:generate                      # create a migration from schema changes (no database needed)
 pnpm db:migrate                       # apply migrations to DATABASE_URL (local only)
 pnpm db:readonly-role                 # create/update the SELECT-only Postgres role for the postgres MCP server (local only)
+pnpm retro:collect --since YYYY-MM-DD # summarize merged PRs for the weekly retro (read-only, needs `gh` logged in)
 pnpm dev                              # worker in watch mode (web and api: planned)
 pnpm test:e2e                         # Playwright, focused flows only (first: pnpm exec playwright install chromium)
 ```
@@ -46,6 +47,7 @@ packages/shared Zod schemas, types, queue job payloads, keyword matching rules
 packages/db     Drizzle schema, migrations, DB client
 packages/test-utils  Dev-only: fixture loader, network guard for tests
 packages/harness     Dev-only: tests that check repo config (.claude/agents) and the ESLint dependency rules
+packages/retro       Dev-only: summarizes the week's merged PRs through gh for the weekly retro
 e2e             Playwright end-to-end tests (*.e2e.ts)
 docs/specs      One spec per feature, with acceptance criteria
 test-fixtures/careers-pages   Saved HTML/JSON pages for extractor tests
@@ -128,6 +130,16 @@ Repeatable procedures live in `.claude/skills/<name>/SKILL.md`. Invoke one with 
 - `add-migration`: any change to `packages/db/src/schema.ts`. Generated migration, flagged for human review.
 - `open-pr`: finished spec work needs a pull request. Opens it from the template, watches CI, handles the reviewer's comment, hands the merge to a human.
 - `add-extractor`: a new or broken career-page extractor. Fixture, failing test, then code. Stops until `posting-extraction` exists.
+- `retro`: the weekly retro. Collects the week's PR data, finds the root cause of each human fix, writes the lessons into rules, skills and tests.
+
+## Learning loop
+
+The harness improves from its own mistakes (spec: `docs/specs/learning-loop.md`).
+
+- Every Monday the `retro` workflow (`.github/workflows/retro.yml`) opens an issue "Retro: week of <date>" with the output of `pnpm retro:collect`. No model runs there.
+- A human runs `/retro` in a session, reading the issue. The skill records the week in `docs/retros/<YYYY>-W<ww>.md` and the lessons log in `docs/retros/README.md`.
+- Small fixes (an `AGENTS.md` line, a skill step) go in the retro's own PR. Behaviour changes and new tests get a spec through `write-spec`.
+- A human approves and merges the PR. A retro never edits a test to make it pass, weakens a guardrail without the human agreeing, or edits an approved spec's acceptance criteria.
 
 ## Connected tools
 

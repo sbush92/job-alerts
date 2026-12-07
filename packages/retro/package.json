@@ -1,0 +1,11 @@
+{
+  "name": "@job-alerts/retro",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "collect": "node src/bin/collect.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
