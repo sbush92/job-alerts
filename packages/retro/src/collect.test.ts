@@ -179,6 +179,16 @@ describe('learning-loop', () => {
     expect(md).toContain('human-commits');
   });
 
+  it('AC-4: a title with backslashes and pipes stays in one table cell', () => {
+    const summary = summarizePr(pr({ number: 12, title: 'feat: a\\|b \\ c | d\\' }));
+    const md = renderSummary([summary], { since: '2026-12-01', until: '2026-12-07' });
+    const row = md.split('\n').find((l) => l.includes('[#12]')) ?? '';
+    // Unescaped pipes are the cell borders: a row with 7 columns has 8.
+    const borders = row.match(/(?<!\\)(?:\\\\)*\|/g) ?? [];
+    expect(borders).toHaveLength(8);
+    expect(row).toContain('feat: a\\\\\\|b \\\\ c \\| d\\\\');
+  });
+
   describe('cli', () => {
     const fixture = (name: string): string =>
       readFileSync(join(import.meta.dirname, '../test-fixtures', name), 'utf8');

@@ -79,7 +79,9 @@ export function summarizePr(pr: PrData): PrSummary {
   };
 }
 
-const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+// Escape backslashes first, so a title's own `\|` can't end the cell.
+const cell = (text: string): string =>
+  text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
 export function renderSummary(prs: PrSummary[], range: { since: string; until: string }): string {
   const flagged = prs.filter((p) => p.flags.length > 0);
