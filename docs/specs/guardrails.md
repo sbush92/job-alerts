@@ -113,6 +113,24 @@ Test file: `packages/harness/src/guardrails.test.ts` unless noted. All of them r
   - an agent `gh pr edit --add-label migration-reviewed` is denied;
   - this PR's `review` job posts its comment with the sandbox on in CI. If `bwrap` can't start on the runner (Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor), add `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` to the install step and record it here.
 
+**AC-12 results so far** (2026-12-07):
+
+- In the agent session that built this step:
+  - `pnpm check` passed inside the sandbox (279 tests);
+  - `touch ~/guardrails-probe` failed with "Read-only file system";
+  - `.env.example` was readable;
+  - `docker compose ps` ran outside the sandbox through `sg docker` (this machine's Docker needs the `docker` group).
+- In a fresh interactive session, in auto mode, the owner's Claude ran:
+  - `curl -sI https://example.com`: blocked with `403 … blocked-by-allowlist`. In auto mode an unlisted host is refused rather than prompted, which meets "blocked or prompts".
+  - `GITHUB_MCP_TOKEN`: not set inside the sandbox. Checked with a byte count, not by printing the value.
+  - `pnpm test:int`: ran outside the sandbox and passed (4 files, 20 tests).
+- On PR #8:
+  - `migration-review` passed (no migrations) and was added to ruleset 28761361's required checks, next to `check`, `e2e` and `integration`. Strict mode and admin bypass are unchanged.
+  - An agent's `gh pr edit 999999 --add-label migration-reviewed` was denied by `guard-merge`. The PR number doesn't exist on purpose. The deny message still talks only about merging; a clearer message is a follow-up.
+- **Pending:**
+  - The CI reviewer running with the sandbox on. `claude-code-action` loads `.claude/` from the base branch, so PR #8's own review ran with `main`'s settings, which had no sandbox. The first PR after the merge shows whether `bwrap` starts on the runner.
+  - The owner creates the `migration-reviewed` label. Agents can't, by design.
+
 AC-13 was added after the first review.
 
 - **AC-13:** Given the migration-review script on a `pull_request` `synchronize` event (`GITHUB_EVENT_NAME`, and `GITHUB_EVENT_PATH` pointing at a payload with `before` and `after`), when the push itself changes files under `packages/db/migrations/`, then it exits 1 even with the label, saying "New migration changes since the last review: a human must re-check the SQL and re-apply the migration-reviewed label". It also writes `void_label=true` to `$GITHUB_OUTPUT` (when set). A workflow step that runs only when that output is true then **removes the `migration-reviewed` label** from the PR with the workflow's `GITHUB_TOKEN` (`gh api -X DELETE …/issues/<n>/labels/migration-reviewed`). After that every run just checks whether the label is present: another label, `reopened` or a later push can't make an old approval count again, and only a human can put the label back (`guard-merge` denies it to agents). Label changes made with `GITHUB_TOKEN` don't start new workflow runs, so the failed run stays red until the human re-adds the label. (Amended after the second review, Decision 5.) The tests also tighten AC-1: each `credentials.envVars` entry is `{ name, mode: "deny" }`. AC-4's URL scan covers tests and docs too, allowing only the made-up hosts they use.
