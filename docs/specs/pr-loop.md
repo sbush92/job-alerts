@@ -129,6 +129,19 @@ AC-10 and AC-11 were added after the first review.
 
 **Verification procedure (AC-9):** the agent opens this step's PR with the `open-pr` skill and records the CI run and review comment links. It runs `gh api repos/<owner>/<repo>/rulesets/<id>` and records the required checks. It tries `gh pr merge <n> --squash` and records the denial. The human merges and notes that in the PR.
 
+**AC-9 results so far** (PR #6, 2026-12-06):
+
+- Opened with `open-pr`: https://github.com/sbush92/job-alerts/pull/6.
+- CI run 47741546980: `check` passed (36 s), `e2e` passed (1 m 5 s) and `integration` passed (37 s), all on the first run.
+- Review run 47741547172:
+  - The spec-path step and the reviewer-instructions step passed.
+  - The action stopped at its credentials check, because `CLAUDE_CODE_OAUTH_TOKEN` wasn't set yet.
+  - **Pending:** the owner adds the secret and re-runs the job. Then record the comment link and whether Decision 3's `GITHUB_TOKEN`-only path works.
+- Ruleset 28761361 (`gh api -X PUT`): `required_status_checks` is now `check`, `e2e` and `integration` (GitHub Actions, integration 15368), with `strict_required_status_checks_policy: true`. The admin bypass (RepositoryRole 5, `always`) and every other rule are unchanged.
+- Merge attempt: `gh pr merge 999999 --squash -R sbush92/job-alerts` was denied by `guard-merge` with "merging is a human step; see AGENTS.md Pull requests…".
+  - The PR number doesn't exist on purpose. If the guard had failed open, nothing could have merged.
+- **Pending:** the human merges.
+
 ## Decisions
 
 Resolved with the product owner on 2026-12-06.
