@@ -127,6 +127,12 @@ AC-10 and AC-11 were added after the first review.
   - the prompt uses that step's output and contains no `github.event.pull_request.body` or `.title`;
   - `--allowedTools` doesn't include `gh pr view`.
 
+AC-12 was added after PR #6. The review job ran and succeeded, but posted no comment. The runner's Node isn't the `.nvmrc` version and there's no fnm, so `run.sh` exits 2 (hooks AC-17). The fail-closed `guard-env` hook then blocks every Read, Grep and Bash call the reviewer makes.
+
+- **AC-12:** Given `.github/workflows/pr-review.yml`, then:
+  - it runs `actions/setup-node` with `node-version-file: .nvmrc` before the Claude step, so the repository's hooks can run;
+  - a step after the Claude step fails the job unless the PR has a comment by `github-actions[bot]` created after the job started. A silent run is red, not green.
+
 **Verification procedure (AC-9):** the agent opens this step's PR with the `open-pr` skill and records the CI run and review comment links. It runs `gh api repos/<owner>/<repo>/rulesets/<id>` and records the required checks. It tries `gh pr merge <n> --squash` and records the denial. The human merges and notes that in the PR.
 
 **AC-9 results so far** (PR #6, 2026-12-06):

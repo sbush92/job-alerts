@@ -353,6 +353,39 @@ describe('pr-loop', () => {
       expect(line).not.toMatch(/gh pr view/);
     });
 
+    it('AC-12: setup-node with node-version-file .nvmrc runs before the Claude step', () => {
+      const text = yml();
+      const claudeAt = text.search(/uses:\s*anthropics\/claude-code-action@/);
+      expect(claudeAt, 'claude-code-action step').toBeGreaterThan(-1);
+      const steps = text.split(/^\s{6}-\s/m).slice(1);
+      const setup = steps.find((s) =>
+        /uses:\s*actions\/setup-node@(v\d+[\w.]*|[0-9a-f]{40})\b/.test(s),
+      );
+      expect(setup, 'actions/setup-node step').toBeDefined();
+      expect(setup).toMatch(/node-version-file:\s*['"]?\.nvmrc['"]?\s*$/m);
+      expect(text.indexOf(setup!)).toBeLessThan(claudeAt);
+    });
+
+    it('AC-12: a step after the Claude step fails the job when there is no bot comment', () => {
+      const text = yml();
+      const claudeAt = text.search(/uses:\s*anthropics\/claude-code-action@/);
+      expect(claudeAt, 'claude-code-action step').toBeGreaterThan(-1);
+      const steps = text.split(/^\s{6}-\s/m).slice(1);
+      const check = steps.find(
+        (s) =>
+          text.indexOf(s) > claudeAt &&
+          /run:/.test(s) &&
+          s.includes('github-actions[bot]') &&
+          /gh\s+(pr|api)\b|\/comments\b|\bcomments\b/.test(s) &&
+          /\bexit\s+[1-9]/.test(s),
+      );
+      expect(
+        check,
+        'step after Claude that checks for a github-actions[bot] comment',
+      ).toBeDefined();
+      expect(check).not.toMatch(/continue-on-error:\s*true/);
+    });
+
     it('AC-4: passes tokens by secret name only', () => {
       const text = yml();
       expect(text).toContain('github_token: ${{ secrets.GITHUB_TOKEN }}');
