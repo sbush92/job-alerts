@@ -442,6 +442,10 @@ describe('guardrails', () => {
       // eslint-disable-next-line no-restricted-properties -- children inherit the parent env
       const env: NodeJS.ProcessEnv = { ...process.env };
       for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+      // In GitHub Actions these describe the real PR event, which the script reads.
+      // Tests set them explicitly when they need an event.
+      for (const key of ['GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_OUTPUT'])
+        delete env[key];
       return { ...env, ...extra };
     };
     const temps: string[] = [];
@@ -720,15 +724,24 @@ describe('guardrails', () => {
   // ---- AC-10 -------------------------------------------------------------------
 
   describe('sandbox packages and label docs', () => {
-    it('AC-10: pr-review.yml installs bubblewrap and socat before the Claude step', () => {
+    it('AC-10: pr-review.yml turns the sandbox off for the CI reviewer only', () => {
       const text = read('.github/workflows/pr-review.yml');
       const claudeAt = text.search(/uses:\s*anthropics\/claude-code-action@/);
       expect(claudeAt).toBeGreaterThan(-1);
-      const install = /apt-get\s+install(?:[^\n]*\\\n)*[^\n]*/.exec(text);
-      expect(install, 'an apt-get install line').not.toBeNull();
-      expect(install![0]).toContain('bubblewrap');
-      expect(install![0]).toContain('socat');
-      expect(install!.index).toBeLessThan(claudeAt);
+      // The action's `settings` input ranks below .claude/settings.json, so the
+      // override must be a command-line --settings flag in claude_args.
+      const step = text.slice(claudeAt);
+      expect(step).not.toMatch(/^\s*settings:/m);
+      const args = /claude_args:\s*>-\n((?:[ \t]+\S[^\n]*\n?)+)/.exec(step);
+      expect(args, 'claude_args on the Claude step').not.toBeNull();
+      const flag = /--settings\s+'([^'\n]*)'/.exec(args![1]!);
+      expect(flag, 'a --settings flag in claude_args').not.toBeNull();
+      expect(JSON.parse(flag![1]!)).toEqual({ sandbox: { enabled: false } });
+      // Debug output must not ship: the repo is public.
+      expect(text).not.toMatch(/show_full_output:\s*true/);
+      // The project settings keep the sandbox on for local sessions.
+      const local = JSON.parse(read('.claude/settings.json')) as { sandbox: { enabled: boolean } };
+      expect(local.sandbox.enabled).toBe(true);
     });
 
     const humanAddsLabel = /human[^\n]*migration-reviewed|migration-reviewed[^\n]*human/i;
