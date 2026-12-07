@@ -57,6 +57,14 @@ jobs:
       # The sandbox in .claude/settings.json fails closed and needs these on Linux.
       - name: Install the sandbox packages
         run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
+      # Ubuntu 24.04 runners block the unprivileged user namespaces bwrap needs
+      # (AppArmor). Without this, every sandboxed Bash command fails and the
+      # reviewer can't run git or gh. Then prove bwrap works before Claude starts.
+      - name: Allow and check the sandbox
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-net true
+          echo "bwrap works"
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
