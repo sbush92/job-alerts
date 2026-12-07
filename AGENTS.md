@@ -27,6 +27,7 @@ pnpm --filter @job-alerts/<pkg> <script>   # run one package's script
 docker compose up -d --wait           # local Postgres (host port 5433) + Redis (6379)
 pnpm db:generate                      # create a migration from schema changes (no database needed)
 pnpm db:migrate                       # apply migrations to DATABASE_URL (local only)
+pnpm db:readonly-role                 # create/update the SELECT-only Postgres role for the postgres MCP server (local only)
 pnpm dev                              # worker in watch mode (web and api: planned)
 pnpm test:e2e                         # Playwright, focused flows only (first: pnpm exec playwright install chromium)
 ```
@@ -99,6 +100,15 @@ Repeatable procedures live in `.claude/skills/<name>/SKILL.md`. Invoke one with 
 - `write-spec`: a feature needs a spec. Produces a `draft` from `_template.md`; a human approves it.
 - `add-migration`: any change to `packages/db/src/schema.ts`. Generated migration, flagged for human review.
 - `add-extractor`: a new or broken career-page extractor. Fixture, failing test, then code. Stops until `posting-extraction` exists.
+
+## Connected tools
+
+MCP servers in `.mcp.json` (spec: `docs/specs/connected-tools.md`). Use them to check facts instead of guessing. Approve them once per person in `/mcp`.
+
+- `github`: read issues, pull requests and CI runs for this repo. Use it instead of guessing what an issue says or why CI failed. Read-only: the token is fine-grained and read-only, and the server gets `X-MCP-Readonly: true` and a toolset limit. Writes stay with `gh`, only when asked. Setup: export `GITHUB_MCP_TOKEN` in your own shell (a fine-grained, read-only token for this repository only; never put it in a file).
+- `postgres`: query the local dev database to check what a change actually wrote. Read-only two ways: the server runs in restricted mode, and it connects as a SELECT-only role. Setup: `docker compose up -d --wait`, then `pnpm db:readonly-role` (idempotent, local URLs only). Override the connection with `MCP_DATABASE_URI`.
+- `playwright`: open a page and look at UI changes. Headless, throwaway profile, limited to `localhost` and `127.0.0.1` origins (not a security boundary). Serve the page locally first.
+- Sentry comes with the Observability row, once the apps send errors. There is no `sentry` entry yet.
 
 ## Definition of done
 

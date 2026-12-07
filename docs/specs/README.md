@@ -55,6 +55,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`subagents`](subagents.md)                   | Foundations | harness            | implemented                          |
 | [`skills`](skills.md)                         | Foundations | harness            | implemented                          |
 | [`hooks`](hooks.md)                           | Foundations | harness            | implemented                          |
+| [`connected-tools`](connected-tools.md)       | Foundations | harness, db        | implemented                          |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md) | Foundations | shared, db, worker | implemented                          |
 | [`watch-check`](watch-check.md)               | MVP         | worker, db         | approved                             |
 | `page-fetching`                               | MVP         | worker             | not written                          |

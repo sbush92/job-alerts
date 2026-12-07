@@ -9,6 +9,7 @@
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "node --env-file-if-exists=../../.env src/bin/migrate.ts",
+    "readonly-role": "node --env-file-if-exists=../../.env src/bin/readonly-role.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

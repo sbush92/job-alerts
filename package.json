@@ -18,6 +18,7 @@
     "prepare": "husky",
     "db:generate": "pnpm --filter @job-alerts/db generate",
     "db:migrate": "pnpm --filter @job-alerts/db migrate",
+    "db:readonly-role": "pnpm --filter @job-alerts/db readonly-role",
     "dev": "pnpm --filter @job-alerts/worker dev"
   },
   "devDependencies": {
