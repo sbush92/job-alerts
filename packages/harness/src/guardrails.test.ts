@@ -691,13 +691,15 @@ describe('guardrails', () => {
         timeout: 30_000,
       });
       let decision: string | undefined;
+      let reason: string | undefined;
       if ((res.stdout ?? '').trim()) {
         const out = JSON.parse(res.stdout) as {
-          hookSpecificOutput?: { permissionDecision?: string };
+          hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string };
         };
         decision = out.hookSpecificOutput?.permissionDecision;
+        reason = out.hookSpecificOutput?.permissionDecisionReason;
       }
-      return { status: res.status, decision };
+      return { status: res.status, decision, reason };
     }
 
     it.each([
@@ -719,6 +721,66 @@ describe('guardrails', () => {
         expect(r.decision).not.toBe('deny');
       },
     );
+
+    it.each([
+      'gh pr list -l migration-reviewed',
+      'gh pr list --label migration-reviewed',
+      'gh issue list -l migration-reviewed',
+      'gh search prs --label migration-reviewed',
+      'gh label list -S migration-reviewed',
+      'gh label view migration-reviewed',
+      'gh api repos/o/r/labels/migration-reviewed',
+      'gh api repos/o/r/issues/7/labels',
+    ])('AC-14: allows read-only %s', (command) => {
+      const r = guardMerge(command);
+      expect(r.status).toBe(0);
+      expect(r.decision).not.toBe('deny');
+    });
+
+    it.each([
+      'gh pr edit 7 --add-label migration-reviewed',
+      'gh pr edit 7 --add-label=bug,migration-reviewed',
+      'gh label create migration-reviewed',
+      "gh api -X POST repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed'",
+      'gh pr create -l migration-reviewed',
+      'gh issue create --label migration-reviewed',
+      'gh pr new -l migration-reviewed',
+      'gh issue new --label migration-reviewed',
+      'gh issue edit 7 --add-label migration-reviewed',
+      'gh label edit bug --name migration-reviewed',
+      'gh label clone o/other',
+      'gh api repos/o/r/issues/7/labels --input labels.json',
+    ])('AC-14: denies %s', (command) => {
+      const r = guardMerge(command);
+      expect(r.status).toBe(0);
+      expect(r.decision).toBe('deny');
+    });
+
+    it.each([
+      'gh pr edit 7 --add-label migration-reviewed',
+      'gh label create migration-reviewed',
+      'gh label clone o/other',
+      'gh api repos/o/r/issues/7/labels --input labels.json',
+    ])('AC-15: the deny reason for %s names the human step', (command) => {
+      const r = guardMerge(command);
+      expect(r.decision).toBe('deny');
+      expect(r.reason).toContain('migration-reviewed');
+      expect(r.reason).toMatch(/human/i);
+      expect(r.reason).toContain('SQL');
+      expect(r.reason).toContain('AGENTS.md');
+      expect(r.reason).toContain('Guardrails');
+    });
+
+    it.each([
+      'gh pr merge 7',
+      'gh pr review 7 --approve',
+      'git push origin main',
+      'git push --force',
+    ])('AC-15: %s keeps the existing merge reason', (command) => {
+      const r = guardMerge(command);
+      expect(r.decision).toBe('deny');
+      expect(r.reason).toContain('merging is a human step');
+    });
   });
 
   // ---- AC-10 -------------------------------------------------------------------

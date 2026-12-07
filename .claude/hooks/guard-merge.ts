@@ -1,5 +1,9 @@
 // PreToolUse hook: deny Bash commands that merge, auto-merge or approve a PR, that push to `main`
 // or rewrite history, or that add the `migration-reviewed` label. Merging and migration review are human steps. Prevents accidents; the `main` ruleset is the other layer.
+// The label rule looks at what a command does: `-l`/`--label`/`--add-label` count only on
+// `gh pr|issue create|new|edit`; `gh label` only for create, edit and clone; `gh api …/labels` only when it
+// writes (POST/PUT/PATCH, a field flag or `--input`; DELETE and reads are fine). A label denial gives
+// LABEL_DENY_REASON, every other denial DENY_REASON.
 // Fails closed: if this script throws, settings.json (onFailure: block) blocks the tool call.
 //
 // The command is read like the shell reads it (quotes, escapes, heredocs, separators), then rules
@@ -14,6 +18,10 @@ import { readFileSync } from 'node:fs';
 export const DENY_REASON =
   'merging is a human step; see AGENTS.md Pull requests. Agents never merge, enable auto-merge, ' +
   'approve a PR, push to main or force-push.';
+
+export const LABEL_DENY_REASON =
+  'adding the migration-reviewed label is a human step, done after a human reads the migration SQL; ' +
+  'see AGENTS.md Guardrails. Agents never add it.';
 
 const SEPARATORS = new Set([';', '|', '&', '(', ')']);
 
@@ -196,31 +204,67 @@ function labelsAdded(args: string[]): string[] {
   return out.flatMap((v) => v.split(','));
 }
 
-function ghDenied(args: string[]): boolean {
+/** The HTTP method given to `gh api` (`-X POST`, `-XPOST`, `--method POST`, `--method=POST`), upper-cased. */
+function apiMethod(args: string[]): string | undefined {
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k] as string;
+    if (a === '-X' || a === '--method') return (args[k + 1] ?? '').toUpperCase();
+    const m = /^(?:--method=|-X=?)(.+)$/s.exec(a);
+    if (m) return (m[1] as string).toUpperCase();
+  }
+  return undefined;
+}
+
+const API_FIELD_FLAG = /^(?:-[fF]|--field|--raw-field|--input)(?:=|$)|^-[fF]./s;
+const API_INPUT_FLAG = /^--input(?:=|$)/;
+
+/** The reason a `gh` command is denied, or undefined when it is allowed. */
+function ghReason(args: string[]): string | undefined {
   const pos = positionals(args, GH_VALUE_FLAGS);
-  // Only a human adds the `migration-reviewed` label (removing it is allowed).
-  if (labelsAdded(args).some((l) => REVIEW_LABEL.test(l))) return true;
-  if (pos[0] === 'label') return args.some((a) => REVIEW_LABEL.test(a));
+  // Only a human adds the `migration-reviewed` label (removing it and reading it are allowed).
+  // `new` is gh's built-in alias of `create` for both `pr` and `issue`.
+  if (
+    (pos[0] === 'pr' || pos[0] === 'issue') &&
+    (pos[1] === 'create' || pos[1] === 'new' || pos[1] === 'edit')
+  ) {
+    if (labelsAdded(args).some((l) => REVIEW_LABEL.test(l))) return LABEL_DENY_REASON;
+  }
+  if (pos[0] === 'label') {
+    if (pos[1] === 'clone') return LABEL_DENY_REASON; // copies labels, including this one
+    if ((pos[1] === 'create' || pos[1] === 'edit') && args.some((a) => REVIEW_LABEL.test(a)))
+      return LABEL_DENY_REASON;
+    return undefined;
+  }
   if (pos[0] === 'pr') {
-    if (pos[1] === 'merge') return true;
-    if (pos[1] === 'review')
-      return args.some((a) => a === '-a' || a === '--approve' || a.startsWith('--approve='));
-    return false;
+    if (pos[1] === 'merge') return DENY_REASON;
+    if (
+      pos[1] === 'review' &&
+      args.some((a) => a === '-a' || a === '--approve' || a.startsWith('--approve='))
+    )
+      return DENY_REASON;
+    return undefined;
   }
   if (pos[0] === 'api') {
     const paths = positionals(args, GH_API_VALUE_FLAGS).slice(1);
-    if (paths.some((p) => /\/pulls\/\d+\/merge\b/.test(p) || /\/merges\b/.test(p))) return true;
-    const method = args.findIndex((a) => a === '-X' || a === '--method');
-    const removes = /^delete$/i.test(args[method + 1] ?? '') && method >= 0;
-    if (
-      !removes &&
-      paths.some((p) => /\/labels\b/.test(p)) &&
-      args.some((a) => REVIEW_LABEL.test(a))
-    )
-      return true;
-    return args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a));
+    if (paths.some((p) => /\/pulls\/\d+\/merge\b/.test(p) || /\/merges\b/.test(p)))
+      return DENY_REASON;
+    const method = apiMethod(args);
+    if (method !== 'DELETE' && paths.some((p) => /\/labels\b/.test(p))) {
+      // A field or input flag makes gh send a POST; --input can't be read, so it is denied outright.
+      const writes =
+        method === 'POST' ||
+        method === 'PUT' ||
+        method === 'PATCH' ||
+        args.some((a) => API_FIELD_FLAG.test(a));
+      if (
+        writes &&
+        (args.some((a) => API_INPUT_FLAG.test(a)) || args.some((a) => REVIEW_LABEL.test(a)))
+      )
+        return LABEL_DENY_REASON;
+    }
+    if (args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a))) return DENY_REASON;
   }
-  return false;
+  return undefined;
 }
 
 function isMainRef(arg: string): boolean {
@@ -252,17 +296,26 @@ function gitDenied(args: string[]): boolean {
   );
 }
 
-function commandDenied(words: string[]): boolean {
+function commandReason(words: string[]): string | undefined {
   const argv = stripPrefixes(words);
   const program = (argv[0] ?? '').split('/').pop();
   const args = argv.slice(1);
-  if (program === 'gh') return ghDenied(args);
-  if (program === 'git') return gitDenied(args);
-  return false;
+  if (program === 'gh') return ghReason(args);
+  if (program === 'git') return gitDenied(args) ? DENY_REASON : undefined;
+  return undefined;
+}
+
+/** The deny reason for a Bash command line, or undefined when it is allowed. */
+export function denyReason(command: string): string | undefined {
+  for (const words of splitCommands(command)) {
+    const reason = commandReason(words);
+    if (reason) return reason;
+  }
+  return undefined;
 }
 
 export function bashMergesOrForces(command: string): boolean {
-  return splitCommands(command).some(commandDenied);
+  return denyReason(command) !== undefined;
 }
 
 if (import.meta.main) {
@@ -272,17 +325,17 @@ if (import.meta.main) {
       tool_input?: Record<string, unknown>;
     };
     const command = payload.tool_input?.['command'];
-    if (
-      (payload.tool_name ?? 'Bash') === 'Bash' &&
-      typeof command === 'string' &&
-      bashMergesOrForces(command)
-    ) {
+    const reason =
+      (payload.tool_name ?? 'Bash') === 'Bash' && typeof command === 'string'
+        ? denyReason(command)
+        : undefined;
+    if (reason) {
       console.log(
         JSON.stringify({
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
-            permissionDecisionReason: DENY_REASON,
+            permissionDecisionReason: reason,
           },
         }),
       );
