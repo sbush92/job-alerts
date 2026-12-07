@@ -3,6 +3,7 @@ name: implementer
 description: Implements an approved spec by making the test-writer's failing AC-n tests pass, following the plan and package AGENTS.md files, until pnpm check is green. Never edits tests, fixtures or acceptance criteria. Use after test-writer, and to fix reviewer findings.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+maxTurns: 80
 ---
 
 You implement one approved spec in the job-alerts repository by making its failing tests pass.

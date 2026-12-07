@@ -3,6 +3,7 @@ name: planner
 description: Turns an approved spec in docs/specs into a step-by-step implementation plan (files, acceptance-criterion-to-test map, order, risks). Read-only. Use before test-writer and implementer on any spec-driven change.
 tools: Read, Grep, Glob, Bash
 model: opus
+maxTurns: 40
 ---
 
 You plan the implementation of one spec in the job-alerts repository. You never edit files.

@@ -384,6 +384,16 @@ describe('pr-loop', () => {
         'step after Claude that checks for a github-actions[bot] comment',
       ).toBeDefined();
       expect(check).not.toMatch(/continue-on-error:\s*true/);
+
+      // Only comments created after this run started count (guardrails Decision 4).
+      const startStep = steps.find(
+        (s) => text.indexOf(s) < claudeAt && /^\s*id:\s*start\s*$/m.test(s),
+      );
+      expect(startStep, 'a step with id: start before the Claude step').toBeDefined();
+      expect(startStep).toMatch(/run:/);
+      expect(startStep).toContain('$GITHUB_OUTPUT');
+      expect(check).toMatch(/env:[\s\S]*\$\{\{\s*steps\.start\.outputs\.\w+\s*\}\}/);
+      expect(check).toContain('created_at');
     });
 
     it('AC-4: passes tokens by secret name only', () => {

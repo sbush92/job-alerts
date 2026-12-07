@@ -1,4 +1,92 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(pnpm check)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm format)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm test)",
+      "Bash(pnpm exec vitest run:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run list:*)"
+    ],
+    "ask": [
+      "Edit(.claude/settings.json)",
+      "Edit(.claude/hooks/**)",
+      "Edit(.claude/agents/**)",
+      "Edit(.github/workflows/**)",
+      "Edit(packages/db/migrations/**)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.[!e]*)",
+      "Read(**/.env.e[!x]*)",
+      "Read(**/.env.ex[!a]*)",
+      "Read(**/.env.example?*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.[!e]*)",
+      "Edit(**/.env.e[!x]*)",
+      "Edit(**/.env.ex[!a]*)",
+      "Edit(**/.env.example?*)",
+      "Bash(gh pr merge:*)",
+      "Bash(*drizzle-kit push*)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "docker:*",
+      "sg docker:*",
+      "git push:*",
+      "git fetch:*",
+      "git pull:*",
+      "pnpm install:*",
+      "pnpm test:int:*",
+      "pnpm test:e2e:*",
+      "pnpm db:migrate:*",
+      "pnpm db:readonly-role:*",
+      "pnpm dev:*"
+    ],
+    "network": {
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "*.githubusercontent.com"
+      ]
+    },
+    "filesystem": {
+      "allowWrite": ["~/.local/state/fnm_multishells"],
+      "allowRead": ["./.env.example"]
+    },
+    "credentials": {
+      "envVars": [
+        {
+          "name": "GITHUB_MCP_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "CLAUDE_CODE_OAUTH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "ANTHROPIC_API_KEY",
+          "mode": "deny"
+        }
+      ]
+    }
+  },
   "hooks": {
     "PreToolUse": [
       {

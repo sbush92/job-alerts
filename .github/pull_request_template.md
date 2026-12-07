@@ -22,7 +22,7 @@ Spec: `docs/specs/<slug>.md`
 
 ## Migrations
 
-<!-- New migration files (each needs human review), or "None". -->
+<!-- New migration files (each needs human review), or "None". A human adds the `migration-reviewed` label after reading the SQL; agents never add it. -->
 
 None
 

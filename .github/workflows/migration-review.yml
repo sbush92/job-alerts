@@ -1,0 +1,41 @@
+name: Migration review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: migration-review-${{ github.event.pull_request.number }}
+  # Let every run finish: a run that voids the label must not be cancelled by
+  # the next event before it removes the label.
+  cancel-in-progress: false
+
+jobs:
+  migration-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # pull-requests: write is only to remove a stale migration-reviewed label
+    # (guardrails AC-13).
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require the migration-reviewed label for migration changes
+        id: review
+        env:
+          BASE: origin/${{ github.base_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bash .github/scripts/migration-review.sh
+      # A push changed migrations after the human's review: take the approval
+      # away so only a human can give it again. Label changes made with
+      # GITHUB_TOKEN start no new run, so this run stays red until then.
+      - name: Remove the stale migration-reviewed label
+        if: failure() && steps.review.outputs.void_label == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/migration-reviewed"

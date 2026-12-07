@@ -1,5 +1,5 @@
-// PreToolUse hook: deny Bash commands that merge, auto-merge or approve a PR, or that push to `main`
-// or rewrite history. Merging is a human step. Prevents accidents; the `main` ruleset is the other layer.
+// PreToolUse hook: deny Bash commands that merge, auto-merge or approve a PR, that push to `main`
+// or rewrite history, or that add the `migration-reviewed` label. Merging and migration review are human steps. Prevents accidents; the `main` ruleset is the other layer.
 // Fails closed: if this script throws, settings.json (onFailure: block) blocks the tool call.
 //
 // The command is read like the shell reads it (quotes, escapes, heredocs, separators), then rules
@@ -180,8 +180,27 @@ const GH_API_VALUE_FLAGS = new Set([
 const GIT_VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 const GIT_PUSH_VALUE_FLAGS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 
+const REVIEW_LABEL = /migration-reviewed/i;
+
+/** Values given to `--add-label` / `--label` / `-l` (separate or `=` form), comma lists included. */
+function labelsAdded(args: string[]): string[] {
+  const out: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k] as string;
+    if (/^(--add-label|--label|-l)$/.test(a)) out.push(args[k + 1] ?? '');
+    else {
+      const m = /^(?:--add-label|--label)=(.*)$/s.exec(a);
+      if (m) out.push(m[1] as string);
+    }
+  }
+  return out.flatMap((v) => v.split(','));
+}
+
 function ghDenied(args: string[]): boolean {
   const pos = positionals(args, GH_VALUE_FLAGS);
+  // Only a human adds the `migration-reviewed` label (removing it is allowed).
+  if (labelsAdded(args).some((l) => REVIEW_LABEL.test(l))) return true;
+  if (pos[0] === 'label') return args.some((a) => REVIEW_LABEL.test(a));
   if (pos[0] === 'pr') {
     if (pos[1] === 'merge') return true;
     if (pos[1] === 'review')
@@ -191,6 +210,14 @@ function ghDenied(args: string[]): boolean {
   if (pos[0] === 'api') {
     const paths = positionals(args, GH_API_VALUE_FLAGS).slice(1);
     if (paths.some((p) => /\/pulls\/\d+\/merge\b/.test(p) || /\/merges\b/.test(p))) return true;
+    const method = args.findIndex((a) => a === '-X' || a === '--method');
+    const removes = /^delete$/i.test(args[method + 1] ?? '') && method >= 0;
+    if (
+      !removes &&
+      paths.some((p) => /\/labels\b/.test(p)) &&
+      args.some((a) => REVIEW_LABEL.test(a))
+    )
+      return true;
     return args.some((a) => /mergePullRequest|enablePullRequestAutoMerge/.test(a));
   }
   return false;

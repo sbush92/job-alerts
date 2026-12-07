@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: Foundations
 packages: [harness]
 ---
@@ -142,11 +142,12 @@ AC-12 was added after PR #6. The review job ran and succeeded, but posted no com
 - Review run 47741547172:
   - The spec-path step and the reviewer-instructions step passed.
   - The action stopped at its credentials check, because `CLAUDE_CODE_OAUTH_TOKEN` wasn't set yet.
-  - **Pending:** the owner adds the secret and re-runs the job. Then record the comment link and whether Decision 3's `GITHUB_TOKEN`-only path works.
+  - After the owner added the secret, run 47741898267 succeeded but posted no comment: the runner's Node wasn't the `.nvmrc` version, so the hooks blocked every tool (fixed by AC-12, PR #7).
+  - PR #7's review run posted the comment: https://github.com/sbush92/job-alerts/pull/7#issuecomment-7470952135. Decision 3 holds: the action works with only `GITHUB_TOKEN` (`contents: read`, `pull-requests: write`), without `id-token: write`.
 - Ruleset 28761361 (`gh api -X PUT`): `required_status_checks` is now `check`, `e2e` and `integration` (GitHub Actions, integration 15368), with `strict_required_status_checks_policy: true`. The admin bypass (RepositoryRole 5, `always`) and every other rule are unchanged.
 - Merge attempt: `gh pr merge 999999 --squash -R sbush92/job-alerts` was denied by `guard-merge` with "merging is a human step; see AGENTS.md Pull requests…".
   - The PR number doesn't exist on purpose. If the guard had failed open, nothing could have merged.
-- **Pending:** the human merges.
+- The human merged PR #6 on 2026-12-07 (UTC).
 
 ## Decisions
 
