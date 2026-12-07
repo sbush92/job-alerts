@@ -724,15 +724,18 @@ describe('guardrails', () => {
   // ---- AC-10 -------------------------------------------------------------------
 
   describe('sandbox packages and label docs', () => {
-    it('AC-10: pr-review.yml installs bubblewrap and socat before the Claude step', () => {
+    it('AC-10: pr-review.yml turns the sandbox off for the CI reviewer only', () => {
       const text = read('.github/workflows/pr-review.yml');
       const claudeAt = text.search(/uses:\s*anthropics\/claude-code-action@/);
       expect(claudeAt).toBeGreaterThan(-1);
-      const install = /apt-get\s+install(?:[^\n]*\\\n)*[^\n]*/.exec(text);
-      expect(install, 'an apt-get install line').not.toBeNull();
-      expect(install![0]).toContain('bubblewrap');
-      expect(install![0]).toContain('socat');
-      expect(install!.index).toBeLessThan(claudeAt);
+      const settings = /^\s*settings:\s*'([^'\n]*)'\s*$/m.exec(text.slice(claudeAt));
+      expect(settings, 'a settings input on the Claude step').not.toBeNull();
+      expect(JSON.parse(settings![1]!)).toEqual({ sandbox: { enabled: false } });
+      // Debug output must not ship: the repo is public.
+      expect(text).not.toMatch(/show_full_output:\s*true/);
+      // The project settings keep the sandbox on for local sessions.
+      const local = JSON.parse(read('.claude/settings.json')) as { sandbox: { enabled: boolean } };
+      expect(local.sandbox.enabled).toBe(true);
     });
 
     const humanAddsLabel = /human[^\n]*migration-reviewed|migration-reviewed[^\n]*human/i;
