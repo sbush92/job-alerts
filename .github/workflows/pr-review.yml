@@ -54,9 +54,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      # The sandbox in .claude/settings.json fails closed and needs these on Linux.
-      - name: Install the sandbox packages
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -74,7 +71,14 @@ jobs:
             - Review `git diff origin/${{ github.base_ref }}...HEAD`.
             - Do not run pnpm. The CI jobs `check`, `e2e` and `integration` run the checks; say so in the notes of the AC table.
             - Post exactly ONE comment with `gh pr comment ${{ github.event.pull_request.number }} --body-file -` or `--body`. Put blocking findings first, then the AC to test table.
+          # The project sandbox can't start on GitHub's runners (its seccomp step
+          # needs a nested user namespace they block), so the CI reviewer runs
+          # without it: a throwaway VM, a read-only tool allowlist and
+          # contents: read / pull-requests: write. Local sessions keep it.
+          # Command-line --settings outrank .claude/settings.json; the action's
+          # `settings` input does not.
           claude_args: >-
+            --settings '{"sandbox":{"enabled":false}}'
             --permission-mode default
             --max-turns 30
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
