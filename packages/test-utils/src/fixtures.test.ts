@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkFixture, listFixtures, loadFixture } from './fixtures.ts';
+import { CAREERS_PAGES_DIR, checkFixture, listFixtures, loadFixture } from './fixtures.ts';
 
 const validMeta = {
   source: 'synthetic',
@@ -22,6 +22,13 @@ describe('test-pyramid', () => {
 
     it.each(slugs)('AC-3: fixture %s is valid', (slug) => {
       expect(checkFixture(slug)).toEqual([]);
+    });
+
+    it.each(slugs)('AC-4: fixture %s loads expected.json unchanged', (slug) => {
+      const raw = JSON.parse(
+        readFileSync(join(CAREERS_PAGES_DIR, slug, 'expected.json'), 'utf8'),
+      ) as { postings: unknown[] };
+      expect(loadFixture(slug).expected).toEqual(raw.postings);
     });
 
     it('AC-5: seeds schema-org, css-selectors and an empty page', () => {
@@ -91,18 +98,22 @@ describe('test-pyramid', () => {
       ]);
     });
 
-    it('AC-4: loads metadata, body and expected postings', () => {
-      const posting = { title: 'Engineer', url: 'https://careers.example.com/jobs/1' };
+    it('AC-4: loads metadata, body and expected postings in page order', () => {
+      // Deliberately not alphabetical: the loader must keep the file's order.
+      const postings = [
+        { title: 'Zeta Engineer', url: 'https://careers.example.com/jobs/2' },
+        { title: 'Alpha Designer', url: 'https://careers.example.com/jobs/1' },
+      ];
       write('good-page', {
         'fixture.json': validMeta,
-        'page.html': '<li>Engineer</li>',
-        'expected.json': { postings: [posting] },
+        'page.html': '<li>Zeta Engineer</li><li>Alpha Designer</li>',
+        'expected.json': { postings },
       });
       expect(loadFixture('good-page', root)).toEqual({
         slug: 'good-page',
         meta: validMeta,
-        body: '<li>Engineer</li>',
-        expected: [posting],
+        body: '<li>Zeta Engineer</li><li>Alpha Designer</li>',
+        expected: postings,
       });
     });
 

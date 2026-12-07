@@ -48,16 +48,19 @@ Then `grep -rn "AC-1:" apps packages` finds the proof for any criterion. A crite
 
 MVP specs, in rough build order. Write a spec just before you build the feature, not all at once.
 
-| Spec                                | Phase       | Packages         | Status                               |
-| ----------------------------------- | ----------- | ---------------- | ------------------------------------ |
-| [`fast-feedback`](fast-feedback.md) | Foundations | all              | approved (AC-9 pending first CI run) |
-| [`test-pyramid`](test-pyramid.md)   | Foundations | all              | implemented                          |
-| `monorepo-bootstrap`                | Foundations | all              | not written                          |
-| [`watch-check`](watch-check.md)     | MVP         | worker, db       | approved                             |
-| `page-fetching`                     | MVP         | worker           | not written                          |
-| `posting-extraction`                | MVP         | worker           | not written                          |
-| `keyword-matching`                  | MVP         | shared           | not written                          |
-| `alert-email`                       | MVP         | worker           | not written                          |
-| `auth-magic-link`                   | MVP         | api, web         | not written                          |
-| `watch-management`                  | MVP         | api, web, shared | not written                          |
-| `watch-dashboard`                   | MVP         | api, web         | not written                          |
+| Spec                                          | Phase       | Packages           | Status                               |
+| --------------------------------------------- | ----------- | ------------------ | ------------------------------------ |
+| [`fast-feedback`](fast-feedback.md)           | Foundations | all                | approved (AC-9 pending first CI run) |
+| [`test-pyramid`](test-pyramid.md)             | Foundations | all                | implemented                          |
+| [`subagents`](subagents.md)                   | Foundations | harness            | implemented                          |
+| [`skills`](skills.md)                         | Foundations | harness            | implemented                          |
+| [`hooks`](hooks.md)                           | Foundations | harness            | implemented                          |
+| [`monorepo-bootstrap`](monorepo-bootstrap.md) | Foundations | shared, db, worker | implemented                          |
+| [`watch-check`](watch-check.md)               | MVP         | worker, db         | approved                             |
+| `page-fetching`                               | MVP         | worker             | not written                          |
+| [`posting-extraction`](posting-extraction.md) | MVP         | worker, shared     | draft                                |
+| `keyword-matching`                            | MVP         | shared             | not written                          |
+| `alert-email`                                 | MVP         | worker             | not written                          |
+| `auth-magic-link`                             | MVP         | api, web           | not written                          |
+| `watch-management`                            | MVP         | api, web, shared   | not written                          |
+| `watch-dashboard`                             | MVP         | api, web           | not written                          |

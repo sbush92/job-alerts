@@ -8,7 +8,7 @@ Job-alerts: users add career-page URLs with include/exclude keywords; a worker p
 
 ## Status
 
-Bootstrapping. The check harness (`docs/specs/fast-feedback.md`) and the test tiers (`docs/testing.md`) work, but no application packages exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
+Bootstrapping. The check harness (`docs/specs/fast-feedback.md`), the test tiers (`docs/testing.md`), `packages/shared`, `packages/db` and the worker runtime (`apps/worker`, no product processor yet) work. `apps/api` and `apps/web` don't exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
 
 ## Commands
 
@@ -24,8 +24,10 @@ pnpm test                             # Vitest unit + fixture tiers, all package
 pnpm test:int                         # Vitest *.int.test.ts against local Postgres + Redis
 pnpm exec vitest run <path>           # one test file
 pnpm --filter @job-alerts/<pkg> <script>   # run one package's script
-docker compose up -d                  # planned: local Postgres + Redis
-pnpm dev                              # planned: web + api + worker in watch mode
+docker compose up -d --wait           # local Postgres (host port 5433) + Redis (6379)
+pnpm db:generate                      # create a migration from schema changes (no database needed)
+pnpm db:migrate                       # apply migrations to DATABASE_URL (local only)
+pnpm dev                              # worker in watch mode (web and api: planned)
 pnpm test:e2e                         # Playwright, focused flows only (first: pnpm exec playwright install chromium)
 ```
 
@@ -42,6 +44,7 @@ apps/worker     BullMQ consumer: fetch → extract → diff → match → email
 packages/shared Zod schemas, types, queue job payloads, keyword matching rules
 packages/db     Drizzle schema, migrations, DB client
 packages/test-utils  Dev-only: fixture loader, network guard for tests
+packages/harness     Dev-only: tests that check repo config (.claude/agents) and the ESLint dependency rules
 e2e             Playwright end-to-end tests (*.e2e.ts)
 docs/specs      One spec per feature, with acceptance criteria
 test-fixtures/careers-pages   Saved HTML/JSON pages for extractor tests
@@ -65,6 +68,37 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 - **Schema changes go through new migrations** in `packages/db`. Never edit or delete a migration that may have been applied.
 - **Tests run offline:** use fixtures and mocks, never live sites or services. A guard fails any unit test that reaches a non-local host. Pick the lowest test tier that proves the criterion: see `docs/testing.md`.
 - **Prefer existing tooling** over adding dependencies.
+
+## Subagents
+
+Spec-driven work uses four subagents in `.claude/agents/` (spec: `docs/specs/subagents.md`). The main session runs them in order. Subagents never start other subagents.
+
+1. **`planner`** (read-only): give it the approved spec path. It returns a plan with an AC → test map. In the MVP phase a human approves the plan.
+2. **`test-writer`**: give it the spec path and the plan. It writes failing `AC-n:` tests and fixtures only.
+3. **`implementer`**: give it the spec path, the plan and the test files. It writes source until `pnpm check` passes. It never edits tests, fixtures or acceptance criteria, and stops to report a test it thinks is wrong.
+4. **`reviewer`** (read-only): give it **only** the spec path and the base ref (e.g. `main`). Don't pass a summary, the plan or your reasoning; it reads the diff itself.
+
+Send blocking findings back to `implementer` (or `test-writer` for test gaps) and review again. After 2 review rounds that still have blocking findings, stop and ask a human.
+
+## Hooks
+
+Claude Code hooks in `.claude/settings.json` run scripts from `.claude/hooks/` (spec: `docs/specs/hooks.md`).
+
+- `guard-env.ts` (before Read/Edit/Write/NotebookEdit/Grep/Bash): denies any access to `.env` and `.env.*` files, except `.env.example`. This is blocked by design. It covers paths, Grep globs, and Bash commands that name a `.env` file directly or through quoting, brace expansion or a dot-file glob (any Bash word whose file name starts with `.` and contains `*?[{`, such as `.eslint*`, is denied). `--env-file` flags are allowed. Any internal error blocks the call (exit 2). It prevents accidents; it is not a security boundary (spec Decision 5).
+- `after-edit.ts` (after Edit/Write): formats the file with Prettier, then typechecks the owning package. Type errors come back as `file:line` with the TS code.
+- `stop-check.ts` (on Stop): if the tree has uncommitted changes, runs `pnpm check`. It blocks the stop once on failure, then allows it with a warning.
+
+Each hook runs through `.claude/hooks/run.sh`. Claude Code starts hooks in a bare `/bin/sh` without your shell profile, so the launcher uses `node` from PATH or else finds it through fnm and `.nvmrc`. If a hook can't find Node, the `.env` guard blocks every tool: unlock with `! mv .claude/settings.json .claude/settings.json.off`.
+
+Run `/hooks` in Claude Code to see them. To disable one, remove it from `.claude/settings.json` (a human decision).
+
+## Skills
+
+Repeatable procedures live in `.claude/skills/<name>/SKILL.md`. Invoke one with `/<name>`, or the model applies it automatically when its description fits the task.
+
+- `write-spec`: a feature needs a spec. Produces a `draft` from `_template.md`; a human approves it.
+- `add-migration`: any change to `packages/db/src/schema.ts`. Generated migration, flagged for human review.
+- `add-extractor`: a new or broken career-page extractor. Fixture, failing test, then code. Stops until `posting-extraction` exists.
 
 ## Definition of done
 

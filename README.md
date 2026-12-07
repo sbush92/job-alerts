@@ -150,15 +150,20 @@ Package-specific agent instructions and commands may be added as the monorepo is
 
 ## Local development
 
-The implementation is not bootstrapped yet, so setup commands will be added with the monorepo. The intended developer experience is:
+Needs Node 26 and pnpm. The monorepo is bootstrapped with `packages/shared`, `packages/db` and the worker runtime; the API and web app come with later specs.
 
 ```bash
 pnpm install
-pnpm dev
+cp .env.example .env                # local, non-secret defaults
+docker compose up -d --wait         # Postgres on host port 5433 (POSTGRES_PORT overrides), Redis on 6379
+pnpm db:migrate                     # apply migrations to the local database
+pnpm dev                            # worker in watch mode
 pnpm check
+pnpm test:int                       # integration tests, needs Docker
 pnpm test:e2e
-docker compose up
 ```
+
+The container Postgres is on host port 5433 so it doesn't clash with a local Postgres on 5432.
 
 Environment variables and service setup must be documented in package-specific readmes before application code is added.
 

@@ -19,10 +19,16 @@ Narrowest first:
 pnpm exec vitest run packages/test-utils/src/fixtures.test.ts   # one file
 pnpm exec vitest run --project worker                          # one package
 pnpm test                                                      # unit + fixture tiers
-pnpm test:int                                                  # needs local Postgres + Redis (docker compose: planned)
+pnpm test:int                                                  # needs docker compose up -d --wait (Postgres + Redis)
 pnpm exec playwright install chromium                          # once per machine
 pnpm test:e2e                                                  # Playwright
 ```
+
+## Integration tests
+
+1. `cp .env.example .env` (once), then `docker compose up -d --wait`.
+2. `pnpm test:int`. A global setup (`vitest.int.setup.ts`) drops and recreates a separate database named `<dev database>_test`, runs the migrations on it, and hands its URL to tests with `inject('databaseUrl')` (also `inject('devDatabaseName')` and `inject('redisUrl')`). It never touches the dev database named in `.env`.
+3. The container Postgres listens on host port 5433, so a Postgres installed locally on 5432 doesn't clash. Set `POSTGRES_PORT` (and the port in `DATABASE_URL`) to change it.
 
 ## No network in unit and fixture tests
 
