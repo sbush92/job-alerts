@@ -17,6 +17,8 @@ function isDate(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+const LIMIT = 100;
+
 const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 
 interface ListedPr {
@@ -72,11 +74,22 @@ export async function run(argv: string[], gh: Gh): Promise<CliResult> {
         '--search',
         `merged:${since}..${until}`,
         '--limit',
-        '100',
+        String(LIMIT),
         '--json',
         'number,title,url,mergedAt,headRefName',
       ]),
     ) as ListedPr[];
+
+    const warnings: string[] = [];
+    const limitWarning = (command: string, count: number): void => {
+      if (count === LIMIT) {
+        warnings.push(
+          `warning: ${command} returned ${count} items, the limit; results may be cut off\n`,
+        );
+      }
+    };
+    limitWarning('pr list', listed.length);
+    let skipped = 0;
 
     const prs: PrData[] = [];
     for (const item of listed) {
@@ -90,11 +103,13 @@ export async function run(argv: string[], gh: Gh): Promise<CliResult> {
           '--branch',
           item.headRefName,
           '--limit',
-          '100',
+          String(LIMIT),
           '--json',
-          'workflowName,conclusion',
+          'workflowName,conclusion,headSha',
         ]),
-      ) as { workflowName: string; conclusion: string }[];
+      ) as { workflowName: string; conclusion: string; headSha?: string }[];
+      limitWarning('run list', runs.length);
+      skipped += runs.filter((r) => !r.headSha).length;
       prs.push({
         number: item.number,
         title: item.title,
@@ -106,7 +121,12 @@ export async function run(argv: string[], gh: Gh): Promise<CliResult> {
         runs,
       });
     }
-    return { code: 0, stdout: renderSummary(prs.map(summarizePr), { since, until }), stderr: '' };
+    if (skipped > 0) warnings.push(`warning: skipped ${skipped} runs with no headSha\n`);
+    return {
+      code: 0,
+      stdout: renderSummary(prs.map(summarizePr), { since, until }),
+      stderr: warnings.join(''),
+    };
   } catch (error) {
     return { code: 1, stdout: '', stderr: `gh failed: ${(error as Error).message}\n` };
   }

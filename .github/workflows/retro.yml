@@ -27,7 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: >-
-          gh issue create --title "Retro: week of $(date -u +%F)"
+          gh issue create --title "Retro: week of $(date -u -d '7 days ago' +%F)"
           --body-file "$RUNNER_TEMP/retro.md"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

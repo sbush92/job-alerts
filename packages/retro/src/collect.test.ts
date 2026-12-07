@@ -120,11 +120,12 @@ describe('learning-loop', () => {
   it('AC-3: counts failed CI and PR review runs only, 2 failures is limit-hit', () => {
     const summary = summarizePr(
       pr({
+        commits: [commit('a', AGENT)],
         runs: [
-          { workflowName: 'CI', conclusion: 'failure' },
-          { workflowName: 'PR review', conclusion: 'failure' },
-          { workflowName: 'CI', conclusion: 'success' },
-          { workflowName: 'CodeQL', conclusion: 'failure' },
+          { workflowName: 'CI', conclusion: 'failure', headSha: 'a' },
+          { workflowName: 'PR review', conclusion: 'failure', headSha: 'a' },
+          { workflowName: 'CI', conclusion: 'success', headSha: 'a' },
+          { workflowName: 'CodeQL', conclusion: 'failure', headSha: 'a' },
         ],
       }),
     );
@@ -134,7 +135,12 @@ describe('learning-loop', () => {
   });
 
   it('AC-3: a single CI failure is flagged but is not a limit hit', () => {
-    const summary = summarizePr(pr({ runs: [{ workflowName: 'CI', conclusion: 'failure' }] }));
+    const summary = summarizePr(
+      pr({
+        commits: [commit('a', AGENT)],
+        runs: [{ workflowName: 'CI', conclusion: 'failure', headSha: 'a' }],
+      }),
+    );
     expect(summary.ciFailures).toBe(1);
     expect(summary.flags).toContain('ci-failures');
     expect(summary.flags).not.toContain('limit-hit');
@@ -145,7 +151,7 @@ describe('learning-loop', () => {
       pr({
         commits: [commit('a', AGENT)],
         comments: [{ author: bot, body: '## Review: ok\n\n**Verdict:** approve' }],
-        runs: [{ workflowName: 'CI', conclusion: 'success' }],
+        runs: [{ workflowName: 'CI', conclusion: 'success', headSha: 'a' }],
       }),
     );
     expect(summary.flags).toEqual([]);

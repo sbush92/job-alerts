@@ -22,5 +22,6 @@ pnpm --filter @job-alerts/retro typecheck
 ## Rules
 
 - Read-only: only `gh pr list`, `gh pr view` and `gh run list`. Never a write command.
-- `gh pr view --json commits` has no parent count. A commit counts as a merge if `parents` is 2 or more, or its headline starts with `Merge `.
+- `gh pr view --json commits` has no parent count. A commit counts as a merge if `parents` is 2 or more, or its headline starts with `Merge branch `, `Merge remote-tracking branch `, `Merge pull request ` or `Merge commit ` (a missing `parents` counts as 1).
+- A run counts only if its `headSha` is one of the PR's commit oids; branch names get reused. Runs with no `headSha` are skipped with a stderr warning, as is a `pr list` or `run list` result that hits the 100-item limit.
 - Tests run offline with a fake `gh`; never call the real one.
