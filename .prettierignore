@@ -1,5 +1,7 @@
 pnpm-lock.yaml
 job-alerts/
+# Claude Code session worktrees: full copies of the repo
+.claude/worktrees/
 test-fixtures/
 coverage/
 .next/

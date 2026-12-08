@@ -32,6 +32,15 @@ None
 
 None
 
+## Reviewer checklist
+
+<!-- For the human reviewer. Agents leave these unticked. -->
+
+- [ ] Commits are signed (GitHub shows Verified).
+- [ ] No secrets, credentials or `.env` files in the diff.
+- [ ] A human read any migration SQL before the `migration-reviewed` label was added.
+- [ ] Docs (`AGENTS.md`, specs) are updated with the behaviour.
+
 ---
 
 A human merges this PR; agents never merge, enable auto-merge or approve.

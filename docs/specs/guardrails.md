@@ -155,6 +155,11 @@ AC-13 was added after the first review.
   Test file: `packages/harness/src/guardrails.test.ts`.
 
 - **AC-15 (after the first retro; approved by the product owner on 2026-12-07):** Given a denied label command, then the deny reason says that adding `migration-reviewed` is a human step after reading the SQL, and names `AGENTS.md` Guardrails. Denied merge, approve and push commands (`gh pr merge 7`, `gh pr review 7 --approve`, `git push origin main`, `git push --force`) keep the existing reason. Test file: `packages/harness/src/guardrails.test.ts`.
+- **AC-16 (requested by the product owner on 2026-12-07, after PR #14):** Given a Bash payload, when `guard-merge` runs, then it denies with the label reason:
+  - `gh api repos/o/r/issues/7/labels -F 'labels[]=@l.txt'` and `gh api repos/o/r/issues/7/labels --field=labels[]=@l.txt`. A `-F`/`--field` value that reads from a file (`=@`) can carry the label without naming it, so it is denied like `--input`.
+  - `gh api -X DELETE -X POST repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed'`. gh uses the last `-X`/`--method`, and so does the hook. A word that is the value of another flag is not a method, for gh or the hook: `… -f 'labels[]=migration-reviewed' -q --method=DELETE`, `… -t -XDELETE` and `… -f --method=DELETE` are still label writes (the last two added after review round 1).
+
+  It still allows `gh api -X POST -X DELETE repos/o/r/issues/7/labels/migration-reviewed` (the last method is DELETE: a removal), and `gh api repos/o/r/labels -F per_page=100 -X GET` (a read: GET is the last method, no file value). Test file: `packages/harness/src/guardrails.test.ts`.
 
 ## Decisions
 
@@ -168,7 +173,7 @@ Resolved with the product owner on 2026-12-06.
 6. **`guard-merge`'s label rule is text-only.** A GraphQL `addLabelsToLabelable` call with a label ID gets past it. The required check and the label removal are the real control. After the first retro (AC-14), the rule looks at what a command does, not at the words it contains:
    - `-l`/`--label` count only on `gh pr create`, `gh pr edit`, `gh issue create` and `gh issue edit` (and the `new` alias of `create`);
    - `gh label` counts only for `create`, `edit` and `clone`;
-   - `gh api` on a `…/labels` path counts only when it writes: `-X`/`--method` POST, PUT or PATCH, or any `-f`, `-F`, `--field`, `--raw-field` or `--input` (gh then sends a POST). `--input` is denied even without the label text, because the file can't be read.
+   - `gh api` on a `…/labels` path counts only when it writes: `-X`/`--method` POST, PUT or PATCH, or any `-f`, `-F`, `--field`, `--raw-field` or `--input` (gh then sends a POST). `--input` is denied even without the label text, because the file can't be read. After AC-16, so is a `-F`/`--field` value read from a file (`=@`), and the method is the last `-X`/`--method`, as gh reads it. Known limit: a `-X` or `-F` grouped with another short flag (`-iXPOST`, `-iF labels[]=@f`) isn't recognised, on `main` before AC-16 or after. The hook matches text, so some spelling will always get past it; the required check is the control.
 
    Its deny message names the label rule (AC-15).
 

@@ -65,6 +65,7 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 ## Conventions
 
 - **Specs first:** follow `docs/specs/README.md`. Start a spec from `_template.md`, and implement only specs with `status: approved`. Name each test after its criterion (`it('AC-3: …')`).
+- **One worktree per session:** each Claude session works in its own git worktree under `.claude/worktrees/` (start with `claude --worktree`, or have the session enter one), never in the shared checkout. Parallel sessions in one checkout share uncommitted files and the current branch, so one session's branch switch or commit can carry another's work. A new worktree has no `node_modules`: run `pnpm install` in it first.
 - **Keep changes small and focused.** Leave unrelated fixes out.
 - **Follow existing patterns.** Where none exists, choose the simplest maintainable TypeScript.
 - **Validate inputs** with Zod schemas from `packages/shared`. Don't duplicate them per app.
@@ -183,6 +184,7 @@ Explain what behaviour changed and why. Include test evidence and any migration 
 
 The loop: when asked, the agent opens the PR with the `open-pr` skill; CI runs `check`, `e2e` and `integration`; the reviewer agent (`.github/workflows/pr-review.yml`) posts one comment; a human merges. Agents never merge, enable auto-merge or approve; the `guard-merge` hook blocks it. See `docs/specs/pr-loop.md`.
 
+- `.github/CODEOWNERS` requests review from the maintainers (sbush92, hutchibw, waifupillowz) on every PR. Reviews are requested, not required. GitHub skips the author, so agent PRs go to the other two (spec: `docs/specs/review-assignment.md`).
 - Merge only after every check has finished. Merging while a run is still going, or past a red check, puts what it would have caught on `main` (PR #8, fixed in #9).
 - When a required check fails for an infrastructure reason (a missing secret, a broken CI step), fix it in its own PR first. A check that is red by default stops being trusted.
 - This repository uses SHA-256 object IDs: `actions/checkout` must be v7 or later.

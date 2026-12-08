@@ -1,0 +1,5 @@
+# Reviews are requested from the maintainers on every PR, not required:
+# the ruleset does not turn on "Require review from Code Owners".
+# GitHub skips the PR author, so agent PRs opened as sbush92 go to the other two.
+# Spec: docs/specs/review-assignment.md
+* @sbush92 @hutchibw @waifupillowz
