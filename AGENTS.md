@@ -35,7 +35,7 @@ pnpm test:e2e                         # Playwright, focused flows only (first: p
 
 Run the narrowest check first (one package, one test file), then `pnpm check`. The pre-commit hook and CI both run `pnpm check`. Don't bypass the hook with `--no-verify`.
 
-A new package needs a `package.json` named `@job-alerts/<name>`, a `tsconfig.json` extending `../../tsconfig.base.json`, and a `typecheck` script (`tsc -p tsconfig.json`). Its `*.test.ts` files are picked up automatically.
+A new package needs a `package.json` named `@job-alerts/<name>`, a `tsconfig.json` extending `../../tsconfig.base.json`, and a `typecheck` script (`tsc -p tsconfig.json`). Its `*.test.ts` files are picked up automatically. Run `pnpm install` once after adding it: pnpm checks that `node_modules` matches the workspace before any script runs.
 
 ## Architecture map
 
