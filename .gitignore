@@ -22,8 +22,9 @@ blob-report/
 .DS_Store
 Thumbs.db
 
-# Claude Code personal settings
+# Claude Code personal settings and session worktrees
 .claude/settings.local.json
+.claude/worktrees/
 
 # Placeholders the Claude Code Bash sandbox mounts (/dev/null) over protected
 # paths that don't exist in this repo. Remove a line here before adding a real
