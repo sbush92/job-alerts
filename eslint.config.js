@@ -163,6 +163,8 @@ export default tseslint.config(
       'job-alerts/',
       'test-fixtures/',
       'packages/db/migrations/',
+      // Claude Code session worktrees: full copies of the repo (AGENTS.md Guardrails).
+      '.claude/worktrees/',
     ],
   },
   js.configs.recommended,

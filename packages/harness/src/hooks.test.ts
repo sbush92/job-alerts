@@ -17,6 +17,16 @@ import { REPO_ROOT } from './agents.ts';
 
 const HOOKS_DIR = join(REPO_ROOT, '.claude', 'hooks');
 
+/** Parent env without GIT_* (and the GitHub event variables): a hook or worktree exports GIT_DIR and friends, which would point the temp repos at the real one. */
+function cleanEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  // eslint-disable-next-line no-restricted-properties -- children inherit the parent env
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  // Same as guardrails.test.ts: a CI run's GitHub event must not reach the hook scripts.
+  for (const key of ['GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_OUTPUT']) delete env[key];
+  return { ...env, ...extra };
+}
+
 interface RunResult {
   status: number | null;
   stdout: string;
@@ -28,11 +38,7 @@ function runHook(
   payload: Record<string, unknown>,
   opts: { projectDir?: string; env?: Record<string, string> } = {},
 ): RunResult {
-  const env: NodeJS.ProcessEnv = {
-    // eslint-disable-next-line no-restricted-properties -- children inherit the parent env
-    ...process.env,
-    CLAUDE_PROJECT_DIR: opts.projectDir ?? REPO_ROOT,
-  };
+  const env = cleanEnv({ CLAUDE_PROJECT_DIR: opts.projectDir ?? REPO_ROOT });
   delete env.JOB_ALERTS_STOP_CHECK;
   Object.assign(env, opts.env);
   const res = spawnSync('node', [join(HOOKS_DIR, script)], {
@@ -57,7 +63,11 @@ function track<T extends string>(path: T): T {
 const uid = () => `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 
 const gitStatus = () =>
-  spawnSync('git', ['status', '--porcelain'], { cwd: REPO_ROOT, encoding: 'utf8' }).stdout;
+  spawnSync('git', ['status', '--porcelain'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    env: cleanEnv(),
+  }).stdout;
 
 /** Throwaway project under os.tmpdir(): the suite writes nothing inside the repository. */
 let PROJECT = '';
@@ -85,7 +95,11 @@ beforeAll(() => {
   );
   symlinkSync(join(REPO_ROOT, 'node_modules'), join(PROJECT, 'node_modules'));
   symlinkSync(join(REPO_ROOT, '.claude'), join(PROJECT, '.claude'));
-  const git = spawnSync('git', ['init', '-q'], { cwd: PROJECT, encoding: 'utf8' });
+  const git = spawnSync('git', ['init', '-q'], {
+    cwd: PROJECT,
+    encoding: 'utf8',
+    env: cleanEnv(),
+  });
   if (git.status !== 0) throw new Error(`git init failed: ${git.stderr}`);
 });
 
@@ -386,8 +400,7 @@ describe('hooks', () => {
     const res = spawnSync('node', [join(HOOKS_DIR, 'guard-env.ts')], {
       input: '{bad',
       encoding: 'utf8',
-      // eslint-disable-next-line no-restricted-properties -- children inherit the parent env
-      env: { ...process.env, CLAUDE_PROJECT_DIR: REPO_ROOT },
+      env: cleanEnv({ CLAUDE_PROJECT_DIR: REPO_ROOT }),
       cwd: REPO_ROOT,
       timeout: 30_000,
     });
@@ -544,7 +557,7 @@ describe('hooks', () => {
 
   function tempRepo(dirty: boolean): string {
     const dir = track(mkdtempSync(join(tmpdir(), 'hooks-stop-repo-')));
-    const git = spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf8' });
+    const git = spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf8', env: cleanEnv() });
     expect(git.status).toBe(0);
     if (dirty) writeFileSync(join(dir, 'change.txt'), 'uncommitted\n');
     return dir;
