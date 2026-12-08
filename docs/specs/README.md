@@ -60,6 +60,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`guardrails`](guardrails.md)                         | Foundations | harness, db        | approved                             |
 | [`learning-loop`](learning-loop.md)                   | Foundations | retro, harness     | implemented                          |
 | [`retro-collect-accuracy`](retro-collect-accuracy.md) | Foundations | retro, harness     | implemented                          |
+| [`review-assignment`](review-assignment.md)           | Foundations | harness            | approved (AC-5 pending after merge)  |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md)         | Foundations | shared, db, worker | implemented                          |
 | [`watch-check`](watch-check.md)                       | MVP         | worker, db         | approved                             |
 | `page-fetching`                                       | MVP         | worker             | not written                          |
