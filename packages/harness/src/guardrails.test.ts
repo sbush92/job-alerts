@@ -781,6 +781,29 @@ describe('guardrails', () => {
       expect(r.decision).toBe('deny');
       expect(r.reason).toContain('merging is a human step');
     });
+
+    it.each([
+      "gh api repos/o/r/issues/7/labels -F 'labels[]=@l.txt'",
+      'gh api repos/o/r/issues/7/labels --field=labels[]=@l.txt',
+      "gh api -X DELETE -X POST repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed'",
+      "gh api -X POST repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed' -q --method=DELETE",
+      "gh api -X POST repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed' -t -XDELETE",
+      "gh api repos/o/r/issues/7/labels -f 'labels[]=migration-reviewed' -f --method=DELETE",
+    ])('AC-16: denies %s with the label reason', (command) => {
+      const r = guardMerge(command);
+      expect(r.status).toBe(0);
+      expect(r.decision).toBe('deny');
+      expect(r.reason).toContain('migration-reviewed');
+    });
+
+    it.each([
+      'gh api -X POST -X DELETE repos/o/r/issues/7/labels/migration-reviewed',
+      'gh api repos/o/r/labels -F per_page=100 -X GET',
+    ])('AC-16: allows %s', (command) => {
+      const r = guardMerge(command);
+      expect(r.status).toBe(0);
+      expect(r.decision).not.toBe('deny');
+    });
   });
 
   // ---- AC-10 -------------------------------------------------------------------
