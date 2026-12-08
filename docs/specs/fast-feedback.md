@@ -22,7 +22,7 @@ The agent loop (spec → tests → code) only works if checking a change is chea
 **Out (and where it goes instead):**
 
 - Application packages and their code: `monorepo-bootstrap` and feature specs.
-- Playwright end-to-end tests in CI: added with the first web flow.
+- Playwright end-to-end tests in CI: added by `pr-loop` (the `e2e` job), before any web flow.
 - Format-on-edit and other agent hooks: the harness "Hooks" layer.
 
 ## Behaviour
@@ -51,6 +51,20 @@ These are verified by the procedure below rather than by Vitest, because they te
 - **AC-9:** Given a pull request or a push to `main`, when CI runs, then it installs with `--frozen-lockfile` on the Node version from `.nvmrc` and fails if `pnpm check` fails.
 
 **Verification procedure:** for AC-2 to AC-5 and AC-7, add a temporary throwaway package or file that breaks one step, run `pnpm check`, confirm the result, then delete it. For AC-8, attempt a commit with a broken staged file. For AC-9, check the workflow file and the first CI run.
+
+**Verification results** (2026-12-08, in the sandbox, on `main` at `1527850` plus a throwaway package `packages/zz-probe`, deleted afterwards):
+
+| AC   | Result                                                                                                                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC-1 | `pnpm check` exit 0: format, lint, typecheck, 20 test files and 364 tests.                                                                                                                                                                                                                                         |
+| AC-2 | A badly formatted `src/fmt.ts`: exit 1, Prettier names `packages/zz-probe/src/fmt.ts`.                                                                                                                                                                                                                             |
+| AC-3 | An unused variable: exit 1, ESLint names `packages/zz-probe/src/lint.ts` and `@typescript-eslint/no-unused-vars`.                                                                                                                                                                                                  |
+| AC-4 | A string assigned to a `number`: exit 1, `src/types.ts(1,14): error TS2322` from the package's `typecheck`.                                                                                                                                                                                                        |
+| AC-5 | A failing test: exit 1, `FAIL \|zz-probe\| src/fail.test.ts > probe fails`.                                                                                                                                                                                                                                        |
+| AC-6 | 14.7 seconds warm, against a 60-second limit.                                                                                                                                                                                                                                                                      |
+| AC-7 | The new package was typechecked (`packages/zz-probe typecheck: Done`) and its test ran (21 files, 365 tests) with no root config change. It must be linked with `pnpm install` first: pnpm checks that `node_modules` matches the workspace before running scripts, and that install can't run inside the sandbox. |
+| AC-8 | A commit with the type error staged: exit 1 from the pre-commit hook; `HEAD` unchanged.                                                                                                                                                                                                                            |
+| AC-9 | `ci.yml` runs on `pull_request` and on `push` to `main`, installs with `pnpm install --frozen-lockfile` on Node from `.nvmrc`, and runs `pnpm check`. The last 5 push runs on `main` passed (up to `1527850`).                                                                                                     |
 
 ## Decisions
 

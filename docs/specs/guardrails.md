@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: Foundations
 packages: [harness, db]
 ---
@@ -127,7 +127,11 @@ Test file: `packages/harness/src/guardrails.test.ts` unless noted. All of them r
 - On PR #8:
   - `migration-review` passed (no migrations) and was added to ruleset 28761361's required checks, next to `check`, `e2e` and `integration`. Strict mode and admin bypass are unchanged.
   - An agent's `gh pr edit 999999 --add-label migration-reviewed` was denied by `guard-merge`. The PR number doesn't exist on purpose. The deny message still talks only about merging; a clearer message is a follow-up. (Resolved by AC-15.)
-- **Pending:**
+- **Closed since** (2026-12-08):
+  - The CI reviewer can't run with the sandbox on: GitHub's runners block it (see "CI sandbox" below and Decision 7). It runs with the sandbox off, and has posted its review on every PR since #9.
+  - The owner created the `migration-reviewed` label (`gh label list -S migration-reviewed` lists it).
+  - Feature-branch `git push` has worked from the sandbox on every PR since #8.
+- **Was pending:**
   - The CI reviewer running with the sandbox on. `claude-code-action` loads `.claude/` from the base branch, so PR #8's own review ran with `main`'s settings, which had no sandbox. The first PR after the merge shows whether `bwrap` starts on the runner.
   - The owner creates the `migration-reviewed` label. Agents can't, by design.
 
