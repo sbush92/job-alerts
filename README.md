@@ -132,23 +132,31 @@ These controls reduce blocking risk, hosting cost, duplicate requests, and legal
 
 ## Project structure
 
-The initial repository is documentation-only. The intended monorepo structure is:
+A pnpm monorepo. The harness, `packages/shared`, `packages/db` and the worker runtime work; `apps/api` and `apps/web` hold only their agent instructions until their specs are built.
 
 ```text
 apps/
-  web/                 # Next.js dashboard
-  api/                 # Fastify API
-  worker/              # Fetch, extraction, matching, and email worker
+  web/                 # Next.js dashboard (planned)
+  api/                 # Fastify API (planned)
+  worker/              # BullMQ worker: fetch, extract, diff, match, email
 packages/
-  shared/              # Shared types and validation
-  db/                  # Drizzle schema and migrations
+  shared/              # Zod schemas, types, queue payloads, keyword matching
+  db/                  # Drizzle schema, migrations, DB client
+  test-utils/          # Dev-only: fixture loader, network guard for tests
+  harness/             # Dev-only: tests for the agent config and repo rules
+  retro/               # Dev-only: summarizes merged PRs for the weekly retro
+e2e/                   # Playwright end-to-end tests
 docs/
   specs/               # Feature specifications and acceptance criteria
+  retros/              # Weekly retro notes and the lessons log
+  testing.md           # Test tiers and fixtures
 test-fixtures/
   careers-pages/       # Saved HTML and JSON career-page fixtures
+.claude/               # Claude Code settings, hooks, subagents and skills
+.github/               # CI workflows, PR template, CODEOWNERS
 ```
 
-Package-specific agent instructions and commands may be added as the monorepo is created.
+Each app and package has its own `AGENTS.md` with its commands and rules.
 
 ## Getting started
 

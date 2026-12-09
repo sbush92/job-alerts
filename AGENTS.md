@@ -66,6 +66,7 @@ Stack: Next.js, Tailwind, shadcn/ui · Fastify, Zod · PostgreSQL, Drizzle · Bu
 
 - **Specs first:** follow `docs/specs/README.md`. Start a spec from `_template.md`, and implement only specs with `status: approved`. Name each test after its criterion (`it('AC-3: …')`).
 - **One worktree per session:** each Claude session works in its own git worktree under `.claude/worktrees/` (start with `claude --worktree`, or have the session enter one), never in the shared checkout. Parallel sessions in one checkout share uncommitted files and the current branch, so one session's branch switch or commit can carry another's work. A new worktree has no `node_modules`: run `pnpm install` in it first.
+  - The sandbox can't run `pnpm install` there (pnpm's store lock is read-only), and it can't fast-forward a worktree when the change touches `.claude/` (read-only to Bash). Ask the human to run `pnpm install` or `git merge --ff-only origin/main` in the worktree from their own terminal. Don't try workarounds.
 - **Keep changes small and focused.** Leave unrelated fixes out.
 - **Follow existing patterns.** Where none exists, choose the simplest maintainable TypeScript.
 - **Validate inputs** with Zod schemas from `packages/shared`. Don't duplicate them per app.
