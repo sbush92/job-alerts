@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 phase: MVP
 packages: [worker, shared]
 ---
@@ -16,10 +16,10 @@ A watch check can only spot new jobs if it turns a fetched career page into a li
 
 - A pure `extract(page)` function in `apps/worker/src/extract/` that takes a fetched page body and its URL and returns postings. It never makes a request.
 - Two MVP strategies, tried in the plan's order: schema.org `JobPosting` JSON-LD, then CSS-selector rules.
-- CSS-selector rules defined in code, one per site, matched by the page's host (Open question 1).
+- CSS-selector rules defined in code, one per site, matched by the page's host (Decision 1).
 - Normalising each posting: a clean title, an absolute `http(s)` URL and a stable `key`.
 - The `Posting` Zod schema and the posting-key function in `packages/shared`.
-- Telling "no postings on the page" apart from "the page could not be read" (Open question 2).
+- Telling "no postings on the page" apart from "the page could not be read" (Decision 2).
 - Fixture tests: every fixture in `test-fixtures/careers-pages/` whose strategy is an MVP strategy extracts exactly its `expected.json`.
 
 **Out (and where it goes instead):**
@@ -67,7 +67,7 @@ Postings are returned in page order. The two strategies are never merged.
 
 - **Title:** HTML entities decoded, runs of whitespace (including line breaks) collapsed to one space, trimmed. Unicode is kept as is.
 - **URL:** resolved against the page URL (or the page's `<base href>` when present). Only `http:` and `https:` are kept. An item with no link, an empty title, or a `javascript:`, `mailto:` or `tel:` link is dropped.
-- **Key:** `postingKey(url)`. It lowercases the scheme and host, drops the fragment, the default port, `utm_*` query parameters and a trailing slash on the path, and sorts the remaining query parameters. The title is not part of the key, so a retitled posting is not new (Open question 3).
+- **Key:** `postingKey(url)`. It lowercases the scheme and host, drops the fragment, the default port, `utm_*` query parameters and a trailing slash on the path, and sorts the remaining query parameters. The title is not part of the key, so a retitled posting is not new (Decision 3).
 - **Duplicates on one page:** when two postings share a key, the first one is kept.
 
 ### Data
@@ -117,18 +117,20 @@ Test file: `packages/shared/src/posting.test.ts` (table-driven).
 - **AC-18:** Given URLs that differ by path, by a non-tracking query parameter value (for example `?id=1` and `?id=2`), or by path case, when `postingKey` runs on each, then they give **different** keys.
 - **AC-19:** Given a posting whose title changes but whose URL does not, when its key is computed before and after, then the key is the same.
 
-## Open questions
+## Decisions
 
-- [ ] **1. Where do CSS-selector rules live?** Default: a typed array in `apps/worker/src/extract/rules.ts`, one entry per site, matched by exact hostname, added through `add-extractor`. No per-watch selector column, so no migration. The alternative (selectors stored on the watch, editable by users) changes `watch-management` and the database.
-- [ ] **2. How does `watch-check` treat `ok: false`?** Default: as a failed check, like a fetch failure in watch-check AC-13 (`consecutiveFailures` + 1, `lastError` set to the `message`, no posting changes, 0 emails, `failing` after 3). This needs a matching criterion in `watch-check`, which is approved, so a human must agree. Without it, an unsupported page would baseline 0 postings and look healthy, which is the plan's top risk.
-- [ ] **3. Is the URL the right key?** Default: yes, the normalised URL, because the title can be edited and an ID is not available on generic pages. Risk: a site that puts a session ID or changing parameter in job links would re-alert every check. Default mitigation: a rule may list extra query parameters to drop, added per site through `add-extractor`.
-- [ ] **4. Is schema.org MVP or v1?** The plan's feature table lists "Read schema.org JobPosting markup" as v1, but its MVP phase scope says "schema.org and selector extractors". Default: MVP, as written here, because it is cheaper and more reliable than selectors and the fixture already exists.
-- [ ] **5. HTML parser dependency.** No HTML parser is installed. Default: add `cheerio` to `apps/worker` for both strategies (CSS selectors, entity decoding, `<base href>`). It is a new dependency, so a human should approve it.
-- [ ] **6. Postings with no URL.** Some JSON-LD `JobPosting` nodes have no `url`. Default: drop them (AC-14), since alerts need a link and the key is the URL. Revisit if a watched page relies on it.
+Resolved with the product owner on 2026-12-09.
+
+1. **CSS-selector rules live in code:** a typed array in `apps/worker/src/extract/rules.ts`, one entry per site, matched by exact hostname, added through `add-extractor`. No per-watch selector column and no migration.
+2. **`ok: false` is a failed check in `watch-check`,** like a fetch failure: `consecutiveFailures` + 1, `lastError` set to the `message`, no posting changes, 0 emails, `failing` after 3. Added to `watch-check` as AC-27.
+3. **The key is the normalised URL.** A rule may list extra query parameters to drop, for a site that puts a session ID or a changing parameter in its job links.
+4. **schema.org JSON-LD is MVP,** as the plan's MVP phase scope says.
+5. **`cheerio` is added to `apps/worker`** as the HTML parser for both strategies.
+6. **Postings with no URL are dropped** (AC-14).
 
 ## Dependencies
 
-- `watch-check` (approved): consumes `Posting[]` and the stable `key`. Open question 2 adds an extraction-failure path to it; per its Decision 5, that interface change updates its tests in the same PR.
+- `watch-check` (approved): consumes `Posting[]` and the stable `key`. Decision 2 adds an extraction-failure path to it (AC-27); per its Decision 5, that interface change updates its tests in the same PR.
 - `page-fetching`: supplies `body`, final `url` (after redirects) and `contentType`. Only HTML bodies are extracted in MVP.
 - `test-pyramid`: fixture format and `loadFixture`.
 - `skills`: `add-extractor` is unblocked once this spec is implemented (its step 1 gate).

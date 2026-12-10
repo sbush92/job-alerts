@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://jobs.example.com/careers/",
+  "capturedAt": "2026-12-09",
+  "contentType": "text/html",
+  "strategy": "schema-org",
+  "notes": "JSON-LD in two shapes. Block 1 is an @graph array with a JobPosting, a non-posting WebPage node, then a second JobPosting. Block 2 is a single node whose @type is the array [\"JobPosting\"]. All three JobPosting nodes are postings, in page order. Host has no CSS rule."
+}

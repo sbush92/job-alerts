@@ -85,6 +85,7 @@ Test file: `apps/worker/src/jobs/watch-check.test.ts`. Fetch, clock and email ar
 - **AC-14:** Given a watch with 2 consecutive failures, when the 3rd consecutive check fails, then `status` becomes `failing`. (Decision 2.)
 - **AC-15:** Given a `failing` watch, when a check succeeds, then `status` becomes `ok`, `consecutiveFailures` is reset to 0 and `lastError` is cleared.
 - **AC-16:** Given a baselined watch whose last successful check found at least 1 posting, when a check extracts **0** postings, then stored postings are kept, **0** emails are sent and `status` becomes `empty` (a suspected broken extractor, not "all jobs removed").
+- **AC-27:** Given any watch, when extraction returns `ok: false` (`unsupported-page` or `layout-changed`), then no postings change, **0** emails are sent, `consecutiveFailures` goes up by 1, `lastError` is set to the extraction `message`, `lastSucceededAt` is unchanged, and 3 consecutive failures set `status` to `failing`, as for a fetch failure. (Decision 9.)
 
 ### Disappeared postings
 
@@ -126,6 +127,10 @@ Resolved with the product owner on 2026-12-06, after planning surfaced them:
 6. **Attempts and successes are tracked separately.** `lastCheckedAt` is every attempt, `lastSucceededAt` every successful fetch (including _not modified_), `lastChangedAt` when new postings were found. _Not modified_ is a success: it resets failures and clears `failing` (AC-20, AC-22).
 7. **`lastPostingCount` detects a suspect empty page.** It updates only on successful, non-suspect extractions, so a run of empty checks keeps `status` `empty` until postings return. An empty result is not a fetch failure (AC-16, AC-21, AC-23).
 8. **Alerts use an outbox and a separate `send-alerts` job.** New postings and unsent alert rows are written in one transaction. `watch-check` enqueues `send-alerts` (one per watch) whenever unsent alerts exist. `send-alerts` throws on temporary failures so BullMQ retries it, without refetching the career page. Permanent failures and the idempotency key that closes the "crash after Resend accepted it" gap belong to `alert-email` (AC-11, AC-12, AC-24 to AC-26).
+
+Resolved with the product owner on 2026-12-09, from `posting-extraction`:
+
+9. **An extraction failure is a failed check.** When `extract` returns `ok: false`, the check counts as failed, exactly like a fetch failure (AC-13, AC-14, AC-27). Otherwise an unsupported page would baseline 0 postings and look healthy.
 
 ## Dependencies
 
