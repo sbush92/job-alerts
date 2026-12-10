@@ -63,7 +63,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`review-assignment`](review-assignment.md)           | Foundations | harness            | approved (AC-5 pending after merge) |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md)         | Foundations | shared, db, worker | implemented                         |
 | [`watch-check`](watch-check.md)                       | MVP         | worker, db         | approved                            |
-| [`page-fetching`](page-fetching.md)                   | MVP         | worker, db         | approved                            |
+| [`page-fetching`](page-fetching.md)                   | MVP         | worker, db         | implemented                         |
 | [`posting-extraction`](posting-extraction.md)         | MVP         | worker, shared     | draft                               |
 | `keyword-matching`                                    | MVP         | shared             | not written                         |
 | `alert-email`                                         | MVP         | worker             | not written                         |

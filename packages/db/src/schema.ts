@@ -34,6 +34,11 @@ export const watch = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     pausedAt: timestamp({ withTimezone: true }),
+    // Validators from the last successful fetch (page-fetching): sent as conditional headers,
+    // and the body hash catches unchanged pages that ignore them.
+    etag: text(),
+    lastModified: text(),
+    contentHash: text(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()

@@ -4,6 +4,7 @@ import { parseEnv } from './env.ts';
 const VALID = {
   DATABASE_URL: 'postgres://user:pw@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
+  BOT_INFO_URL: 'https://github.com/example/job-alerts#readme',
 };
 
 function errorMessage(source: Record<string, string | undefined>): string {
@@ -54,5 +55,16 @@ describe('monorepo-bootstrap', () => {
     for (const secret of ['SECRETPW', 'SECRETDB', 'SECRETREDIS']) {
       expect(message).not.toContain(secret);
     }
+  });
+});
+
+describe('page-fetching', () => {
+  it('AC-24: throws naming BOT_INFO_URL when it is missing', () => {
+    const { BOT_INFO_URL: _omitted, ...withoutBotInfoUrl } = VALID;
+    expect(errorMessage(withoutBotInfoUrl)).toContain('BOT_INFO_URL');
+  });
+
+  it('AC-24: returns BOT_INFO_URL when it is set', () => {
+    expect(parseEnv(VALID).BOT_INFO_URL).toBe(VALID.BOT_INFO_URL);
   });
 });

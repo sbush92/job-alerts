@@ -28,6 +28,7 @@ docker compose up -d --wait           # local Postgres (host port 5433) + Redis 
 pnpm db:generate                      # create a migration from schema changes (no database needed)
 pnpm db:migrate                       # apply migrations to DATABASE_URL (local only)
 pnpm db:readonly-role                 # create/update the SELECT-only Postgres role for the postgres MCP server (local only)
+pnpm fixture:capture <url> <name> <strategy>  # save a live career page as a fixture (live request; check the site's terms first)
 pnpm retro:collect --since YYYY-MM-DD # summarize merged PRs for the weekly retro (read-only, needs `gh` logged in)
 pnpm dev                              # worker in watch mode (web and api: planned)
 pnpm test:e2e                         # Playwright, focused flows only (first: pnpm exec playwright install chromium)
