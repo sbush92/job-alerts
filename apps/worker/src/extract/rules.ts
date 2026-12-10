@@ -35,6 +35,9 @@ export const rules: SelectorRule[] = [
   },
 ];
 
-export function findRule(hostname: string): SelectorRule | undefined {
-  return rules.find((rule) => rule.host === hostname);
+export function findRule(
+  hostname: string,
+  ruleList: readonly SelectorRule[] = rules,
+): SelectorRule | undefined {
+  return ruleList.find((rule) => rule.host === hostname);
 }

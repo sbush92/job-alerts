@@ -2,8 +2,15 @@ import type { Posting } from '@job-alerts/shared';
 import { load, type CheerioAPI } from 'cheerio';
 import { baseUrl, toPostings, type RawPosting } from './normalise.ts';
 
-/** Reads schema.org `JobPosting` nodes from every JSON-LD block, in page order. */
-export function extractSchemaOrg($: CheerioAPI, pageUrl: string): Posting[] {
+/**
+ * Reads schema.org `JobPosting` nodes from every JSON-LD block, in page order.
+ * `dropParams` comes from the host's CSS rule, if any, so keys match the css-selectors strategy.
+ */
+export function extractSchemaOrg(
+  $: CheerioAPI,
+  pageUrl: string,
+  dropParams: readonly string[] = [],
+): Posting[] {
   const raw: RawPosting[] = [];
   $('script[type="application/ld+json"]').each((_index, element) => {
     let data: unknown;
@@ -14,7 +21,7 @@ export function extractSchemaOrg($: CheerioAPI, pageUrl: string): Posting[] {
     }
     collect(data, raw);
   });
-  return toPostings(raw, baseUrl($, pageUrl));
+  return toPostings(raw, baseUrl($, pageUrl), dropParams);
 }
 
 function collect(data: unknown, out: RawPosting[]): void {

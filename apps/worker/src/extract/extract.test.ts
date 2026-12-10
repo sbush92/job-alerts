@@ -2,7 +2,8 @@ import net from 'node:net';
 import { postingSchema } from '@job-alerts/shared';
 import { listFixtures, loadFixture, type CareersPageFixture } from '@job-alerts/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extract, type ExtractResult } from './index.ts';
+import { extract, extractWithRules, type ExtractResult } from './index.ts';
+import { rules } from './rules.ts';
 
 const MVP_STRATEGIES = new Set(['schema-org', 'css-selectors']);
 // Failure fixture: its host has a CSS rule but the list container is gone (AC-9).
@@ -283,5 +284,34 @@ describe('posting-extraction', () => {
   it.each(allFixtures)('AC-16: extracting %s twice gives deeply equal results', (slug) => {
     const fixture = loadFixture(slug);
     expect(run(fixture)).toEqual(run(fixture));
+  });
+
+  it("Decision 3: a rule's dropParams apply to schema-org and css-selectors keys alike", () => {
+    const withDropParams = rules.map((rule) =>
+      rule.host === 'www.example.org' ? { ...rule, dropParams: ['sid'] } : rule,
+    );
+    const href = '/j/1?sid=abc';
+    const jsonLd = `<script type="application/ld+json">
+  { "@context": "https://schema.org", "@type": "JobPosting", "title": "Role One", "url": "${href}" }
+</script>`;
+    const schemaOrg = extractWithRules(
+      { body: jobListPage([], jsonLd), url: RULED_URL, contentType: HTML },
+      withDropParams,
+    );
+    const css = extractWithRules(
+      { body: jobListPage([card('Role One', href)]), url: RULED_URL, contentType: HTML },
+      withDropParams,
+    );
+
+    expect(schemaOrg).toMatchObject({ ok: true, strategy: 'schema-org' });
+    expect(css).toMatchObject({ ok: true, strategy: 'css-selectors' });
+    if (!schemaOrg.ok || !css.ok) throw new Error('expected both strategies to succeed');
+    const expected = {
+      key: 'https://www.example.org/j/1',
+      title: 'Role One',
+      url: 'https://www.example.org/j/1?sid=abc',
+    };
+    expect(schemaOrg.postings).toEqual([expected]);
+    expect(css.postings).toEqual([expected]);
   });
 });
