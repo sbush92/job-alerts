@@ -63,7 +63,7 @@ type FetchFailure =
 Steps:
 
 1. Reject a URL that isn't `http:` or `https:`, or whose host is a loopback, private or link-local address (`invalid-url`). Tests set an explicit allow-local option, so a local test server can be used.
-2. Load `/robots.txt` for the URL's origin (cached for 24 hours per origin). A 404 or 410 means everything is allowed. A 5xx or network failure means everything is disallowed until the next attempt, following RFC 9309. If our User-Agent's group (or `*`) disallows the path, return `robots-disallowed` without requesting the page.
+2. Load `/robots.txt` for the URL's origin (cached for 24 hours per origin). Any 4xx (such as 404, 410 or 403) means everything is allowed (Decision 10). A 5xx or network failure means everything is disallowed until the next attempt, following RFC 9309. If our User-Agent's group (or `*`) disallows the path, return `robots-disallowed` without requesting the page.
 3. Wait until at least the per-host gap has passed since the last request to that host (Decision 3).
 4. Send `GET` with `User-Agent`, `Accept: text/html,application/xhtml+xml`, and `If-None-Match` / `If-Modified-Since` from the stored validators.
 5. Follow at most 5 redirects; each hop's URL passes step 1 and its own robots.txt check.
@@ -77,7 +77,7 @@ Steps:
 
 **Data:** `watch` gains `etag text null`, `lastModified text null` and `contentHash text null`.
 
-**Fixture capture:** `pnpm fixture:capture <url> <name>` saves `page.html` and a `meta.json` (`url`, `capturedAt`, `contentType`) to `test-fixtures/careers-pages/<name>/`, using `fetchPage` so it obeys the same robots.txt and User-Agent rules. It's a dev command run by a human; tests never call it.
+**Fixture capture:** `pnpm fixture:capture <url> <name> <strategy>` writes a fixture in the format of `docs/testing.md` to `test-fixtures/careers-pages/<name>/`: `page.html` (the body), `fixture.json` (`source: "captured"`, final `url`, `capturedAt` as a date, `contentType`, the given `strategy`, and a `notes` line saying `expected.json` still needs filling in) and a stub `expected.json` with no postings. The human then writes `expected.json` by reading the page. It uses `fetchPage`, so it obeys the same robots.txt, User-Agent and rate-limit rules. It's a dev command run by a human. Its logic lives in an exported `captureFixture` function, which the test calls with a temporary folder (Decision 8).
 
 ## Acceptance criteria
 
@@ -127,7 +127,7 @@ Test file: `apps/worker/src/fetch/fetch-page.test.ts`. Tests use a local `node:h
 
 ### Fixture capture
 
-- **AC-25:** Given a local server page, when `pnpm fixture:capture` runs against it with a name, then `test-fixtures/careers-pages/<name>/page.html` holds the body and `meta.json` holds `url`, `capturedAt` and `contentType`. (Test file `apps/worker/src/fetch/capture-fixture.test.ts`.)
+- **AC-25:** Given a local server page, when `captureFixture` runs against it with a name and strategy and a temporary root folder, then `<root>/<name>/page.html` holds the body, `fixture.json` holds `source` `captured`, `url`, `capturedAt`, `contentType` and `strategy`, `expected.json` holds `{ "postings": [] }`, and the folder passes the fixture metadata check from `@job-alerts/test-utils`. (Test file `apps/worker/src/fetch/capture-fixture.test.ts`.) Amended 2026-12-10 (Decision 8).
 
 ## Decisions
 
@@ -140,6 +140,12 @@ Resolved with the product owner on 2026-12-10 (the drafted defaults were accepte
 5. **`BOT_INFO_URL` points to the GitHub repo's README** until the dashboard has a `/bot` page.
 6. **`Retry-After` doesn't reschedule the watch in MVP.** A 429 or 503 is a normal failure; `retryAfterSeconds` is returned so `watch-management` can use it later.
 7. **`watch-check`'s tests change in the same PR.** This spec changes the input `watch-check` passes to fetch (validators in and out); per `watch-check` Decision 5, the PR that implements this spec updates those tests.
+
+Resolved with the product owner on 2026-12-10, after planning surfaced them:
+
+8. **Captures use the repo's fixture format.** The draft had the capture write `meta.json`, which the fixture check in `pnpm check` rejects. It writes `fixture.json` plus a stub `expected.json` instead, and the AC-25 test calls `captureFixture` with a temporary folder so it never writes into the real fixtures folder.
+9. **robots.txt requests don't wait for the per-host gap** and don't count toward it, following the step order above.
+10. **A robots.txt answer of any other 4xx (401, 403, 429) allows everything,** like 404 and 410, as RFC 9309 says. Only 5xx and network failures disallow.
 
 ## Open questions
 
