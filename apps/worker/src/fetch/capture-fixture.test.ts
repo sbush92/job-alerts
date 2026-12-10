@@ -38,8 +38,9 @@ afterEach(async () => {
 });
 
 /**
- * Fake clock, as in fetch-page.test.ts: sleeps shorter than the 20 s request timeout advance the
- * clock and resolve at once; the timeout sleep stays pending and rejects when aborted.
+ * Fake clock, as in fetch-page.test.ts: a sleep with an AbortSignal is a deadline timer that stays
+ * pending and rejects when aborted; a sleep without one is a per-host gap wait that moves the
+ * clock forward and resolves at once.
  */
 function localFetcher() {
   let current = NOW;
@@ -49,11 +50,11 @@ function localFetcher() {
     sleep: (ms: number, signal?: AbortSignal) =>
       new Promise<void>((resolve, reject) => {
         if (signal?.aborted) return reject(signal.reason as Error);
-        if (ms < 20_000) {
+        if (!signal) {
           current += Math.max(0, ms);
           return resolve();
         }
-        signal?.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
+        signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
       }),
     allowLocal: true,
   }).fetchPage;

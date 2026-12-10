@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import robotsParser from 'robots-parser';
 import type { FetchFailure, FetchPage, FetchResult, Validators } from './types.ts';
-import { checkUrl } from './url-guard.ts';
+import { type AllowLocal, checkAddresses, checkUrl, type Lookup } from './url-guard.ts';
 
 /** Minimum time between two page requests to one host (spec Decision 3). */
 export const HOST_GAP_MS = 10_000;
-/** Each HTTP request, headers and body, must finish within this time. */
-export const REQUEST_TIMEOUT_MS = 20_000;
+/**
+ * One budget per `fetchPage` call: robots.txt, every redirect hop and the body together, not
+ * counting per-host gap waits (spec Decision 12).
+ */
+export const FETCH_BUDGET_MS = 20_000;
 export const ROBOTS_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_REDIRECTS = 5;
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -23,10 +27,23 @@ export interface PageFetcherOptions {
   botInfoUrl: string;
   /** Milliseconds since the epoch. Injected so tests can use a fake clock. */
   now?: () => number;
-  /** Resolves after `ms`; rejects when `signal` aborts. Injected so tests can use a fake clock. */
+  /**
+   * Resolves after `ms`; rejects when `signal` aborts. Injected so tests can use a fake clock.
+   * Called with a signal for the budget deadline, without one for the per-host gap wait.
+   */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
-  /** Tests only: allow loopback and private hosts, so a local server can be used. */
-  allowLocal?: boolean;
+  /** Resolves a host name to every address. Default: `node:dns/promises` with `all: true`. */
+  lookup?: Lookup;
+  /**
+   * Tests only: `true` skips the local and private address checks; a list allows just those
+   * addresses (a local test server) past them.
+   */
+  allowLocal?: AllowLocal;
+}
+
+/** Network time one `fetchPage` call has used so far. */
+interface Budget {
+  usedMs: number;
 }
 
 type Failed = Extract<FetchResult, { kind: 'failed' }>;
@@ -58,6 +75,12 @@ function describeError(error: unknown): string {
   const cause = error.cause instanceof Error ? ` (${error.cause.message})` : '';
   return `${error.message}${cause}`;
 }
+
+const defaultLookup: Lookup = async (hostname) =>
+  (await dnsLookup(hostname, { all: true, verbatim: true })).map(({ address, family }) => ({
+    address,
+    family: family === 6 ? 6 : 4,
+  }));
 
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   delay(ms, undefined, signal ? { signal } : {});
@@ -118,22 +141,32 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const allowLocal = options.allowLocal ?? false;
+  const lookup = options.lookup ?? defaultLookup;
   const userAgent = `${ROBOTS_TOKEN}/${BOT_VERSION} (+${options.botInfoUrl})`;
 
   const robotsCache = new Map<string, { expires: number; rules: Promise<RobotsRules | Failed> }>();
   const hostQueues = new Map<string, Promise<void>>();
   const lastRequestAt = new Map<string, number>();
 
-  /** One HTTP request with the timeout; `onResponse` handles the response, body included. */
+  /**
+   * One HTTP request inside the fetch's budget: resolve and check the host's addresses, send it,
+   * and let `onResponse` handle the response, body included. Its time is added to `budget`.
+   */
   async function timed<T>(
     url: URL,
+    budget: Budget,
     headers: Record<string, string>,
     onResponse: (response: Response, abort: () => void) => Promise<T>,
   ): Promise<T | Failed> {
+    const remaining = FETCH_BUDGET_MS - budget.usedMs;
+    const timeout = () =>
+      fail('timeout', `fetching ${url.href} ran past the ${FETCH_BUDGET_MS / 1000} s budget`);
+    if (remaining <= 0) return timeout();
+    const startedAt = now();
     const request = new AbortController();
     const timer = new AbortController();
     let timedOut = false;
-    sleep(REQUEST_TIMEOUT_MS, timer.signal).then(
+    sleep(remaining, timer.signal).then(
       () => {
         timedOut = true;
         request.abort();
@@ -141,15 +174,18 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
       () => undefined,
     );
     try {
+      const check = await checkAddresses(url, allowLocal, lookup);
+      if (timedOut) return timeout();
+      if (check && 'refused' in check) return fail('invalid-url', check.refused);
+      if (check) return fail('network', check.lookupFailed);
       const response = await fetch(url, { headers, redirect: 'manual', signal: request.signal });
       return await onResponse(response, () => request.abort());
     } catch (error) {
-      if (timedOut) {
-        return fail('timeout', `${url.href} did not finish within ${REQUEST_TIMEOUT_MS / 1000} s`);
-      }
+      if (timedOut) return timeout();
       return fail('network', `request to ${url.href} failed: ${describeError(error)}`);
     } finally {
       timer.abort();
+      budget.usedMs += Math.max(0, now() - startedAt);
     }
   }
 
@@ -175,12 +211,13 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
     }
   }
 
-  async function loadRobots(origin: string): Promise<RobotsRules | Failed> {
+  async function loadRobots(origin: string, budget: Budget): Promise<RobotsRules | Failed> {
     const robotsUrl = new URL('/robots.txt', origin);
     let target = robotsUrl;
     for (let redirects = 0; ; redirects++) {
       const outcome = await timed(
         target,
+        budget,
         { 'user-agent': userAgent, accept: 'text/plain' },
         async (response, abort): Promise<RobotsRules | Failed | Redirect> => {
           if (REDIRECT_CODES.has(response.status)) {
@@ -221,11 +258,11 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
   }
 
   /** Cached for ROBOTS_TTL_MS per origin. Failures (5xx, network, timeout) are not cached. */
-  function robotsFor(url: URL): Promise<RobotsRules | Failed> {
+  function robotsFor(url: URL, budget: Budget): Promise<RobotsRules | Failed> {
     const key = url.origin;
     const cached = robotsCache.get(key);
     if (cached && cached.expires > now()) return cached.rules;
-    const entry = { expires: now() + ROBOTS_TTL_MS, rules: loadRobots(key) };
+    const entry = { expires: now() + ROBOTS_TTL_MS, rules: loadRobots(key, budget) };
     robotsCache.set(key, entry);
     void entry.rules.then((rules) => {
       if (isFailed(rules) && robotsCache.get(key) === entry) robotsCache.delete(key);
@@ -304,12 +341,13 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
     if (validators.etag !== null) headers['if-none-match'] = validators.etag;
     if (validators.lastModified !== null) headers['if-modified-since'] = validators.lastModified;
 
+    const budget: Budget = { usedMs: 0 };
     let target = raw;
     for (let redirects = 0; ; redirects++) {
       const url = checkUrl(target, allowLocal);
       if (typeof url === 'string') return fail('invalid-url', url);
 
-      const rules = await robotsFor(url);
+      const rules = await robotsFor(url, budget);
       if (isFailed(rules)) return rules;
       if (rules.isDisallowed(url.href, ROBOTS_TOKEN) === true) {
         return fail(
@@ -319,7 +357,9 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
       }
 
       const outcome = await throttled(url.hostname, () =>
-        timed(url, headers, (response, abort) => handlePage(url, response, abort, validators)),
+        timed(url, budget, headers, (response, abort) =>
+          handlePage(url, response, abort, validators),
+        ),
       );
       if (!isRedirect(outcome)) return outcome;
       if (outcome.redirect === null) {

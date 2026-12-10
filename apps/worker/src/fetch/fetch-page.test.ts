@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, isIP } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPageFetcher } from './fetch-page.ts';
 import type { FetchResult, Validators } from './types.ts';
@@ -12,9 +12,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
-// Fake clock. `sleep` calls shorter than the 20 s request timeout (the per-host gap) advance the
-// clock and resolve at once. Longer ones (the timeout, plan: `sleep(20000)`) stay pending until
-// the test calls `advance`. An aborted sleep rejects, like `timers/promises`.
+// Fake clock. A `sleep` called with an AbortSignal is a deadline timer (the 20 s budget, Decision
+// 12): it stays pending until `advance` reaches it, and rejects when aborted, like
+// `timers/promises`. A `sleep` without a signal is a per-host gap wait: it moves the clock forward
+// and resolves at once.
 // ---------------------------------------------------------------------------------------------
 
 interface Timer {
@@ -43,15 +44,16 @@ function createClock(start = Date.parse('2026-12-10T00:00:00Z')) {
         }
         const timer: Timer = { due: current + Math.max(0, ms), resolve };
         timers.add(timer);
-        signal?.addEventListener(
-          'abort',
-          () => {
-            timers.delete(timer);
-            reject(signal.reason as Error);
-          },
-          { once: true },
-        );
-        if (ms < TIMEOUT_MS) {
+        if (signal) {
+          signal.addEventListener(
+            'abort',
+            () => {
+              timers.delete(timer);
+              reject(signal.reason as Error);
+            },
+            { once: true },
+          );
+        } else {
           current = Math.max(current, timer.due);
           setImmediate(fire);
         }
@@ -153,13 +155,45 @@ const robots =
     res.writeHead(200, { 'content-type': 'text/plain' }).end(text);
   };
 
-function fetcher(clock: Clock = createClock(), options: { allowLocal?: boolean } = {}) {
+type Lookup = (hostname: string) => Promise<Array<{ address: string; family: 4 | 6 }>>;
+
+function fetcher(
+  clock: Clock = createClock(),
+  options: { allowLocal?: boolean | string[]; lookup?: Lookup } = {},
+) {
   return createPageFetcher({
     botInfoUrl: BOT_INFO_URL,
     now: clock.now,
     sleep: clock.sleep,
     allowLocal: options.allowLocal ?? true,
+    ...(options.lookup ? { lookup: options.lookup } : {}),
   });
+}
+
+/** Fake DNS: IP literals resolve to themselves, names from `table`, anything else fails. */
+function fakeLookup(table: Record<string, string[]>) {
+  const calls: string[] = [];
+  const lookup: Lookup = (hostname) => {
+    calls.push(hostname);
+    const bare = hostname.replace(/^\[|\]$/g, '');
+    const addresses = isIP(bare) ? [bare] : table[bare];
+    if (!addresses) {
+      return Promise.reject(
+        Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: 'ENOTFOUND' }),
+      );
+    }
+    return Promise.resolve(
+      addresses.map((address) => ({ address, family: isIP(address) === 6 ? 6 : 4 }) as const),
+    );
+  };
+  return { lookup, calls };
+}
+
+/** Host names of every URL handed to `fetch`. */
+function fetchedHosts(spy: { mock: { calls: unknown[][] } }): string[] {
+  return spy.mock.calls.map(
+    ([input]) => new URL(input instanceof Request ? input.url : String(input)).hostname,
+  );
 }
 
 function expectKind<K extends FetchResult['kind']>(
@@ -598,5 +632,146 @@ describe('page-fetching', () => {
       const promise = fetcher(createClock(), { allowLocal }).fetchPage({ url, validators: EMPTY });
       await expect(promise, url).resolves.toMatchObject({ kind: 'failed' });
     }
+  });
+
+  // ---------------------------------------------------------------- Review fixes
+
+  describe('Review fixes', () => {
+    it.each([
+      ['loopback.test', '127.0.0.1'],
+      ['private.test', '10.0.0.1'],
+      ['metadata.test', '169.254.169.254'],
+      ['loopback6.test', '::1'],
+      ['nat64-metadata.test', '64:ff9b::a9fe:a9fe'],
+    ])(
+      'AC-26: %s resolving to %s without allow-local gives invalid-url and no request',
+      async (hostname, address) => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const dns = fakeLookup({ [hostname]: [address] });
+
+        const result = await fetcher(createClock(), {
+          allowLocal: false,
+          lookup: dns.lookup,
+        }).fetchPage({ url: `http://${hostname}/careers`, validators: EMPTY });
+
+        expectKind(result, 'failed');
+        expect(result.reason).toBe('invalid-url');
+        expect(dns.calls).toContain(hostname);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      },
+    );
+
+    it('AC-27: a host name resolving to one public and one private address gives invalid-url', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({ 'mixed.test': ['93.184.215.14', '10.0.0.1'] });
+
+      const result = await fetcher(createClock(), {
+        allowLocal: false,
+        lookup: dns.lookup,
+      }).fetchPage({ url: 'http://mixed.test/careers', validators: EMPTY });
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('invalid-url');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('AC-28: a redirect to a host name resolving to a private address gives invalid-url, with no request to it', async () => {
+      const server = await startServer({ '/jump': redirect('http://internal.test/careers') });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({ 'internal.test': ['10.0.0.1'] });
+
+      const result = await fetcher(createClock(), {
+        allowLocal: ['127.0.0.1', '::1'],
+        lookup: dns.lookup,
+      }).fetchPage({ url: `${server.origin}/jump`, validators: EMPTY });
+
+      expect(server.pageRequests('/jump')).toHaveLength(1);
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('invalid-url');
+      expect(fetchedHosts(fetchSpy)).not.toContain('internal.test');
+    });
+
+    it('AC-29: a host name whose DNS lookup fails gives network', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({});
+
+      const result = await fetcher(createClock(), {
+        allowLocal: false,
+        lookup: dns.lookup,
+      }).fetchPage({ url: 'http://nowhere.test/careers', validators: EMPTY });
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('network');
+      expect(dns.calls).toContain('nowhere.test');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('AC-30: robots.txt after 12 s and the page 12 s later exceed the one 20 s budget', async () => {
+      const clock = createClock();
+      const held: Partial<Record<'robots' | 'page', http.ServerResponse>> = {};
+      const server = await startServer({
+        '/robots.txt': (_req, res) => {
+          held.robots = res;
+        },
+        '/careers': (_req, res) => {
+          held.page = res;
+        },
+      });
+
+      const pending = fetcher(clock).fetchPage({
+        url: `${server.origin}/careers`,
+        validators: EMPTY,
+      });
+
+      await waitFor(() => held.robots !== undefined);
+      clock.advance(12_000);
+      held
+        .robots!.writeHead(200, { 'content-type': 'text/plain' })
+        .end('User-agent: *\nAllow: /\n');
+
+      await waitFor(() => held.page !== undefined);
+      clock.advance(12_000);
+      // Answer after the budget has run out; a fetcher that already gave up never reads this.
+      await new Promise((resolve) => setImmediate(resolve));
+      if (!held.page!.destroyed) {
+        held.page!.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
+      }
+      const result = await pending;
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('timeout');
+    });
+
+    it("AC-31: a fetch's wait for the per-host gap doesn't count toward its 20 s budget", async () => {
+      const clock = createClock();
+      // Every request takes 5 s of fake time.
+      const slow =
+        (handler: Handler): Handler =>
+        (req, res) => {
+          clock.advance(5_000);
+          handler(req, res);
+        };
+      const server = await startServer(
+        {
+          '/robots.txt': slow(robots('User-agent: *\nAllow: /\n')),
+          '/one': slow(html(PAGE)),
+          '/two': slow(html(PAGE)),
+        },
+        clock,
+      );
+      const { fetchPage } = fetcher(clock);
+
+      const [one, two] = await Promise.all([
+        fetchPage({ url: `${server.origin}/one`, validators: EMPTY }),
+        fetchPage({ url: `${server.origin}/two`, validators: EMPTY }),
+      ]);
+
+      expectKind(one, 'fetched');
+      expectKind(two, 'fetched');
+      const times = [...server.pageRequests('/one'), ...server.pageRequests('/two')]
+        .map((r) => r.at)
+        .sort((a, b) => a - b);
+      expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(GAP_MS);
+    });
   });
 });
