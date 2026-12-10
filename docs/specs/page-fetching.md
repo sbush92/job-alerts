@@ -1,5 +1,5 @@
 ---
-status: implemented # draft | approved | implemented | superseded
+status: approved # draft | approved | implemented | superseded
 phase: MVP # Foundations | MVP | v1 | Mobile and polish | Later
 packages: [worker, db]
 ---
@@ -62,13 +62,13 @@ type FetchFailure =
 
 Steps:
 
-1. Reject a URL that isn't `http:` or `https:`, or whose host is a loopback, private or link-local address (`invalid-url`). Tests set an explicit allow-local option, so a local test server can be used.
+1. Reject a URL that isn't `http:` or `https:`, or whose host is a loopback, private, link-local or NAT64-mapped (`64:ff9b::/96`) address (`invalid-url`). A host name is resolved first, and **every** address it resolves to must pass (Decision 11). A failed lookup is `network`. Tests set an explicit allow-local option, so a local test server can be used, and inject the DNS lookup.
 2. Load `/robots.txt` for the URL's origin (cached for 24 hours per origin). Any 4xx (such as 404, 410 or 403) means everything is allowed (Decision 10). A 5xx or network failure means everything is disallowed until the next attempt, following RFC 9309. If our User-Agent's group (or `*`) disallows the path, return `robots-disallowed` without requesting the page.
 3. Wait until at least the per-host gap has passed since the last request to that host (Decision 3).
 4. Send `GET` with `User-Agent`, `Accept: text/html,application/xhtml+xml`, and `If-None-Match` / `If-Modified-Since` from the stored validators.
 5. Follow at most 5 redirects; each hop's URL passes step 1 and its own robots.txt check.
 6. HTTP 304 → `not-modified` (validators unchanged). HTTP 429 or 503 with `Retry-After` → `failed` with `retryAfterSeconds`. Other 4xx/5xx → `http-4xx` / `http-5xx`.
-7. Only `text/html` and `application/xhtml+xml` are accepted. Bodies over 5 MB are cut off and reported as `too-large`. The whole request times out after 20 seconds.
+7. Only `text/html` and `application/xhtml+xml` are accepted. Bodies over 5 MB are cut off and reported as `too-large`. The whole fetch, robots.txt requests and redirect hops included, must finish within **20 seconds**, not counting waits for the per-host gap (Decision 12). Past that it is `timeout`.
 8. Decode the body as UTF-8 (or the charset in `Content-Type`), hash it with SHA-256, and compare with the stored `contentHash`. Same hash → `not-modified`. Otherwise return `fetched` with the final URL after redirects and the new `ETag`, `Last-Modified` and hash.
 
 `watch-check` passes the watch's stored validators in and saves the returned ones. On `failed` it leaves them unchanged.
@@ -125,6 +125,15 @@ Test file: `apps/worker/src/fetch/fetch-page.test.ts`. Tests use a local `node:h
 - **AC-23:** Given the migration, when applied, then `watch` has nullable `etag`, `last_modified` and `content_hash` columns. (Integration test `packages/db/src/watch-validators.int.test.ts`.)
 - **AC-24:** Given the worker env without `BOT_INFO_URL`, when parsed, then `parseEnv` throws an error naming `BOT_INFO_URL`. (Test file `apps/worker/src/env.test.ts`.)
 
+### Review fixes (added 2026-12-10)
+
+- **AC-26:** Given a host name that resolves to `127.0.0.1`, `10.0.0.1`, `169.254.169.254`, `::1` or `64:ff9b::a9fe:a9fe`, without the allow-local option, when fetched, then the result is `invalid-url` and no request is made.
+- **AC-27:** Given a host name that resolves to one public and one private address, when fetched, then the result is `invalid-url`.
+- **AC-28:** Given a page that redirects to a host name resolving to a private address, when fetched, then the result is `invalid-url` and the redirect target receives no request.
+- **AC-29:** Given a host name whose DNS lookup fails, when fetched, then the result is `failed` with `network`.
+- **AC-30:** Given robots.txt that answers after 12 seconds and a page that answers 12 seconds after that, when fetched, then the result is `timeout`, even though each request alone is under 20 seconds.
+- **AC-31:** Given two fetches to one host started together, where each one's requests take 5 seconds, then the second fetch succeeds: its wait for the per-host gap doesn't count toward its 20 seconds.
+
 ### Fixture capture
 
 - **AC-25:** Given a local server page, when `captureFixture` runs against it with a name and strategy and a temporary root folder, then `<root>/<name>/page.html` holds the body, `fixture.json` holds `source` `captured`, `url`, `capturedAt`, `contentType` and `strategy`, `expected.json` holds `{ "postings": [] }`, and the folder passes the fixture metadata check from `@job-alerts/test-utils`. (Test file `apps/worker/src/fetch/capture-fixture.test.ts`.) Amended 2026-12-10 (Decision 8).
@@ -146,6 +155,11 @@ Resolved with the product owner on 2026-12-10, after planning surfaced them:
 8. **Captures use the repo's fixture format.** The draft had the capture write `meta.json`, which the fixture check in `pnpm check` rejects. It writes `fixture.json` plus a stub `expected.json` instead, and the AC-25 test calls `captureFixture` with a temporary folder so it never writes into the real fixtures folder.
 9. **robots.txt requests don't wait for the per-host gap** and don't count toward it, following the step order above.
 10. **A robots.txt answer of any other 4xx (401, 403, 429) allows everything,** like 404 and 410, as RFC 9309 says. Only 5xx and network failures disallow.
+
+Resolved with the product owner on 2026-12-10, after the implementation review:
+
+11. **Host names are resolved and checked before every request,** including robots.txt and each redirect hop, so a public name pointing at a private address (`localtest.me`, `*.nip.io`, cloud metadata names) is refused. The connection isn't pinned to the checked address, so a DNS answer that changes between the check and the request (DNS rebinding) is still possible; pinning needs an HTTP client dependency and is left for v1.
+12. **One 20 second budget per fetch.** It covers robots.txt, every redirect hop and the page body, so a chain of slow redirects can't hold a check for minutes. Waits for the per-host gap don't count, so a busy host doesn't turn into timeouts.
 
 ## Open questions
 
