@@ -8,7 +8,7 @@ Job-alerts: users add career-page URLs with include/exclude keywords; a worker p
 
 ## Status
 
-Bootstrapping. The check harness (`docs/specs/fast-feedback.md`), the test tiers (`docs/testing.md`), `packages/shared`, `packages/db` and the worker runtime (`apps/worker`, no product processor yet) work. `apps/api` and `apps/web` don't exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
+Bootstrapping. The check harness (`docs/specs/fast-feedback.md`), the test tiers (`docs/testing.md`), `packages/shared`, `packages/db` and the worker runtime (`apps/worker`) work. The `watch-check` and `send-alerts` processors are implemented and tested with fakes, but not registered until real fetch, extract, match and email are wired (`docs/specs/watch-check.md`, Decision 5). `apps/api` and `apps/web` don't exist yet. Commands marked _planned_ don't exist yet. If you need one, say so in your report and don't treat it as passing.
 
 ## Commands
 

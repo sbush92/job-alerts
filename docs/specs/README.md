@@ -62,7 +62,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`retro-collect-accuracy`](retro-collect-accuracy.md) | Foundations | retro, harness     | implemented                         |
 | [`review-assignment`](review-assignment.md)           | Foundations | harness            | approved (AC-5 pending after merge) |
 | [`monorepo-bootstrap`](monorepo-bootstrap.md)         | Foundations | shared, db, worker | implemented                         |
-| [`watch-check`](watch-check.md)                       | MVP         | worker, db         | approved                            |
+| [`watch-check`](watch-check.md)                       | MVP         | worker, db         | implemented                         |
 | [`page-fetching`](page-fetching.md)                   | MVP         | worker, db         | approved                            |
 | [`posting-extraction`](posting-extraction.md)         | MVP         | worker, shared     | implemented                         |
 | `keyword-matching`                                    | MVP         | shared             | not written                         |
