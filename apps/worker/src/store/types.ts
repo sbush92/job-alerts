@@ -76,3 +76,28 @@ export interface WatchCheckStore {
    */
   saveCheck(input: SaveCheckInput): Promise<void>;
 }
+
+/** An unsent alert with the posting it is for. */
+export interface UnsentAlert {
+  postingKey: string;
+  title: string;
+  url: string;
+  matchedKeywords: string[];
+}
+
+/** What send-alerts needs for one watch: the owner's address, the watch and its unsent alerts. */
+export interface UnsentAlerts {
+  to: string;
+  watch: { id: string; url: string; pausedAt: Date | null };
+  alerts: UnsentAlert[];
+}
+
+/** The alert outbox: alert rows whose `sentAt` is null (spec Decision 8). */
+export interface AlertOutbox {
+  /** True if the watch has at least one unsent alert. */
+  hasUnsentAlerts(watchId: string): Promise<boolean>;
+  /** The watch's unsent alerts, or null if the watch doesn't exist (deleted). */
+  loadUnsentAlerts(watchId: string): Promise<UnsentAlerts | null>;
+  /** Sets `sentAt` on the given alerts of this watch that are still unsent. */
+  markAlertsSent(watchId: string, postingKeys: readonly string[], sentAt: Date): Promise<void>;
+}
