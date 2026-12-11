@@ -6,6 +6,7 @@ import type { FetchResult, Validators } from './types.ts';
 
 const BOT_INFO_URL = 'https://github.com/example/job-alerts#readme';
 const EMPTY: Validators = { etag: null, lastModified: null, contentHash: null };
+const GAP_MS = 10_000;
 const TIMEOUT_MS = 20_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
@@ -401,6 +402,44 @@ describe('page-fetching', () => {
     expect(other.pageRequests('/target')).toHaveLength(0);
   });
 
+  // ---------------------------------------------------------------- Rate limit
+
+  it('AC-13: two fetches to one host started together are at least the per-host gap apart', async () => {
+    const clock = createClock();
+    const server = await startServer({ '/one': html(PAGE), '/two': html(PAGE) }, clock);
+    const { fetchPage } = fetcher(clock);
+
+    const results = await Promise.all([
+      fetchPage({ url: `${server.origin}/one`, validators: EMPTY }),
+      fetchPage({ url: `${server.origin}/two`, validators: EMPTY }),
+    ]);
+
+    for (const result of results) expectKind(result, 'fetched');
+    const times = [...server.pageRequests('/one'), ...server.pageRequests('/two')]
+      .map((r) => r.at)
+      .sort((a, b) => a - b);
+    expect(times).toHaveLength(2);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(GAP_MS);
+  });
+
+  it("AC-13: fetches to two different hosts don't wait for each other", async () => {
+    const clock = createClock();
+    const server = await startServer({ '/one': html(PAGE), '/two': html(PAGE) }, clock);
+    const { fetchPage } = fetcher(clock);
+
+    const results = await Promise.all([
+      fetchPage({ url: `http://127.0.0.1:${server.port}/one`, validators: EMPTY }),
+      fetchPage({ url: `http://localhost:${server.port}/two`, validators: EMPTY }),
+    ]);
+
+    for (const result of results) expectKind(result, 'fetched');
+    const [one] = server.pageRequests('/one');
+    const [two] = server.pageRequests('/two');
+    expect(one?.host).toBe(`127.0.0.1:${server.port}`);
+    expect(two?.host).toBe(`localhost:${server.port}`);
+    expect(Math.abs(two!.at - one!.at)).toBeLessThan(GAP_MS);
+  });
+
   // ---------------------------------------------------------------- Failures
 
   it('AC-14: a server that does not respond within 20 seconds gives timeout', async () => {
@@ -701,6 +740,38 @@ describe('page-fetching', () => {
 
       expectKind(result, 'failed');
       expect(result.reason).toBe('timeout');
+    });
+
+    it("AC-31: a fetch's wait for the per-host gap doesn't count toward its 20 s budget", async () => {
+      const clock = createClock();
+      // Every request takes 5 s of fake time.
+      const slow =
+        (handler: Handler): Handler =>
+        (req, res) => {
+          clock.advance(5_000);
+          handler(req, res);
+        };
+      const server = await startServer(
+        {
+          '/robots.txt': slow(robots('User-agent: *\nAllow: /\n')),
+          '/one': slow(html(PAGE)),
+          '/two': slow(html(PAGE)),
+        },
+        clock,
+      );
+      const { fetchPage } = fetcher(clock);
+
+      const [one, two] = await Promise.all([
+        fetchPage({ url: `${server.origin}/one`, validators: EMPTY }),
+        fetchPage({ url: `${server.origin}/two`, validators: EMPTY }),
+      ]);
+
+      expectKind(one, 'fetched');
+      expectKind(two, 'fetched');
+      const times = [...server.pageRequests('/one'), ...server.pageRequests('/two')]
+        .map((r) => r.at)
+        .sort((a, b) => a - b);
+      expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(GAP_MS);
     });
   });
 });
