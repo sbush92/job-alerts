@@ -56,7 +56,10 @@ Load them in tests through `@job-alerts/test-utils`:
 import { listFixtures, loadFixture } from '@job-alerts/test-utils';
 
 const page = loadFixture('synthetic-css-job-list');
-expect(extract(page.body, page.meta.url)).toEqual(page.expected);
+const result = extract({ body: page.body, url: page.meta.url, contentType: page.meta.contentType });
+expect(result.ok && result.postings.map(({ title, url }) => ({ title, url }))).toEqual(
+  page.expected,
+);
 ```
 
 `packages/test-utils/src/fixtures.test.ts` checks every fixture directory in `pnpm check`. A missing file, invalid metadata, a body that doesn't match `contentType`, or an expected posting without a title or an absolute URL fails the check and names the fixture.

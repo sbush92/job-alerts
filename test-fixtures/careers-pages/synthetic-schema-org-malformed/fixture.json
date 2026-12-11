@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://www.example.com/careers/",
+  "capturedAt": "2026-12-09",
+  "contentType": "text/html",
+  "strategy": "schema-org",
+  "notes": "Three JSON-LD blocks. The first is not valid JSON (a trailing comma and a missing closing brace); it must be skipped. The other two are valid JobPosting blocks and are the only postings. Host has no CSS rule."
+}

@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "url": "https://www.example.org/company/careers/",
+  "capturedAt": "2026-12-09",
+  "contentType": "text/html",
+  "strategy": "css-selectors",
+  "notes": "Failure fixture: the same host as synthetic-css-job-list after a redesign. Jobs now sit in div.positions > article.position and there is no ul.jobs, so the host's CSS rule finds no list container and extract returns ok: false, reason layout-changed. No JSON-LD. expected.json is empty because no postings are returned; posting-extraction AC-1 skips this fixture by slug."
+}
