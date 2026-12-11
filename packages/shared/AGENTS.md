@@ -13,7 +13,7 @@ pnpm --filter @job-alerts/shared typecheck
 
 ## Map
 
-- `src/queue.ts`: queue names and job payload schemas (`WATCH_CHECK_QUEUE`, `watchCheckPayloadSchema`).
+- `src/queue.ts`: queue names and job payload schemas (`WATCH_CHECK_QUEUE`, `watchCheckPayloadSchema`, `SEND_ALERTS_QUEUE`, `sendAlertsPayloadSchema`).
 - `src/posting.ts`: `postingSchema` / `Posting` (key, title, absolute http(s) URL) and `postingKey(url)`, the stable key from the normalised URL.
 
 ## Conventions
