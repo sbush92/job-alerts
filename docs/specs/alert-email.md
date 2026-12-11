@@ -1,5 +1,5 @@
 ---
-status: draft # draft | approved | implemented | superseded
+status: approved # draft | approved | implemented | superseded
 phase: MVP # Foundations | MVP | v1 | Mobile and polish | Later
 packages: [worker, shared]
 ---
@@ -90,7 +90,7 @@ Test files: `apps/worker/src/notify/render-alert-email.test.ts` and `apps/worker
 
 ## Decisions
 
-Proposed in this draft; to be confirmed by the product owner.
+Resolved with the product owner on 2026-12-11 (the drafted defaults were accepted).
 
 1. **No Resend SDK.** One `fetch` call covers the API, keeps the dependency list short (`AGENTS.md`: prefer existing tooling), and lets the existing network-guard tests mock it.
 2. **One email per check, listing every new match** (already `watch-check` Decision 1). This spec only renders and sends it.
@@ -98,10 +98,7 @@ Proposed in this draft; to be confirmed by the product owner.
 
 ## Open questions
 
-- [ ] What does unsubscribe do: pause the one watch, or stop all of the user's alerts? Default: **pause that watch** (Decision 3).
-- [ ] The unsubscribe endpoint belongs to the API, which doesn't exist yet. Is it OK for M1 alerts to go only to you, with the link pointing at a page that isn't live yet? Default: **yes**; `watch-management` builds the endpoint before any second user (M2).
-- [ ] Which sending address and domain? Default: **a subdomain you own, such as `alerts.<your domain>`, verified in Resend with SPF and DKIM**. You set this up in Resend; the code only reads `ALERT_FROM_EMAIL`.
-- [ ] Should the email be plain or lightly styled? Default: **plain**: a simple HTML list and a text version, no images or tracking pixels.
+None. Resolved on 2026-12-11 with the drafted defaults: unsubscribe pauses that one watch (Decision 3); M1 alerts go only to the developer until `watch-management` serves the unsubscribe page; the product owner sets up the sending subdomain with SPF and DKIM in Resend; emails are plain, with no images or tracking.
 
 ## Dependencies
 
