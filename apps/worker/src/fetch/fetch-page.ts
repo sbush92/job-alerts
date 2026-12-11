@@ -5,6 +5,8 @@ import robotsParser from 'robots-parser';
 import type { FetchFailure, FetchPage, FetchResult, Validators } from './types.ts';
 import { type AllowLocal, checkAddresses, checkUrl, type Lookup } from './url-guard.ts';
 
+/** Minimum time between two page requests to one host (spec Decision 3). */
+export const HOST_GAP_MS = 10_000;
 /**
  * One budget per `fetchPage` call: robots.txt, every redirect hop and the body together, not
  * counting per-host gap waits (spec Decision 12).
@@ -25,7 +27,10 @@ export interface PageFetcherOptions {
   botInfoUrl: string;
   /** Milliseconds since the epoch. Injected so tests can use a fake clock. */
   now?: () => number;
-  /** Resolves after `ms`; rejects when `signal` aborts. Injected so tests can use a fake clock. */
+  /**
+   * Resolves after `ms`; rejects when `signal` aborts. Injected so tests can use a fake clock.
+   * Called with a signal for the budget deadline, without one for the per-host gap wait.
+   */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Resolves a host name to every address. Default: `node:dns/promises` with `all: true`. */
   lookup?: Lookup;
@@ -129,8 +134,8 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
 }
 
 /**
- * Create the worker's page fetcher. The robots.txt cache belongs to the returned instance, so one
- * worker process should share one fetcher.
+ * Create the worker's page fetcher. The robots.txt cache and the per-host rate limit belong to
+ * the returned instance, so one worker process should share one fetcher.
  */
 export function createPageFetcher(options: PageFetcherOptions): { fetchPage: FetchPage } {
   const now = options.now ?? Date.now;
@@ -140,6 +145,8 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
   const userAgent = `${BOT_TOKEN}/${BOT_VERSION} (+${options.botInfoUrl})`;
 
   const robotsCache = new Map<string, { expires: number; rules: Promise<RobotsRules | Failed> }>();
+  const hostQueues = new Map<string, Promise<void>>();
+  const lastRequestAt = new Map<string, number>();
 
   /**
    * One HTTP request inside the fetch's budget: resolve and check the host's addresses, send it,
@@ -179,6 +186,28 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
     } finally {
       timer.abort();
       budget.usedMs += Math.max(0, now() - startedAt);
+    }
+  }
+
+  /** Run `request` after earlier requests to `host` and at least HOST_GAP_MS after the last one. */
+  async function throttled<T>(host: string, request: () => Promise<T>): Promise<T> {
+    const previous = hostQueues.get(host) ?? Promise.resolve();
+    let release!: () => void;
+    const mine = new Promise<void>((resolve) => (release = resolve));
+    const tail = previous.then(() => mine);
+    hostQueues.set(host, tail);
+    await previous;
+    try {
+      const last = lastRequestAt.get(host);
+      if (last !== undefined) {
+        const wait = last + HOST_GAP_MS - now();
+        if (wait > 0) await sleep(wait);
+      }
+      lastRequestAt.set(host, now());
+      return await request();
+    } finally {
+      release();
+      if (hostQueues.get(host) === tail) hostQueues.delete(host);
     }
   }
 
@@ -324,8 +353,10 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
         return fail('robots-disallowed', `robots.txt disallows ${url.pathname} for ${BOT_TOKEN}`);
       }
 
-      const outcome = await timed(url, budget, headers, (response, abort) =>
-        handlePage(url, response, abort, validators),
+      const outcome = await throttled(url.hostname, () =>
+        timed(url, budget, headers, (response, abort) =>
+          handlePage(url, response, abort, validators),
+        ),
       );
       if (!isRedirect(outcome)) return outcome;
       if (outcome.redirect === null) {
