@@ -1,5 +1,5 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, isIP } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPageFetcher } from './fetch-page.ts';
 import type { FetchResult, Validators } from './types.ts';
@@ -145,8 +145,45 @@ const redirect =
     res.writeHead(code, { location }).end();
   };
 
-function fetcher(clock: Clock = createClock()) {
-  return createPageFetcher({ botInfoUrl: BOT_INFO_URL, now: clock.now, sleep: clock.sleep });
+type Lookup = (hostname: string) => Promise<Array<{ address: string; family: 4 | 6 }>>;
+
+function fetcher(
+  clock: Clock = createClock(),
+  options: { allowLocal?: boolean | string[]; lookup?: Lookup } = {},
+) {
+  return createPageFetcher({
+    botInfoUrl: BOT_INFO_URL,
+    now: clock.now,
+    sleep: clock.sleep,
+    allowLocal: options.allowLocal ?? true,
+    ...(options.lookup ? { lookup: options.lookup } : {}),
+  });
+}
+
+/** Fake DNS: IP literals resolve to themselves, names from `table`, anything else fails. */
+function fakeLookup(table: Record<string, string[]>) {
+  const calls: string[] = [];
+  const lookup: Lookup = (hostname) => {
+    calls.push(hostname);
+    const bare = hostname.replace(/^\[|\]$/g, '');
+    const addresses = isIP(bare) ? [bare] : table[bare];
+    if (!addresses) {
+      return Promise.reject(
+        Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: 'ENOTFOUND' }),
+      );
+    }
+    return Promise.resolve(
+      addresses.map((address) => ({ address, family: isIP(address) === 6 ? 6 : 4 }) as const),
+    );
+  };
+  return { lookup, calls };
+}
+
+/** Host names of every URL handed to `fetch`. */
+function fetchedHosts(spy: { mock: { calls: unknown[][] } }): string[] {
+  return spy.mock.calls.map(
+    ([input]) => new URL(input instanceof Request ? input.url : String(input)).hostname,
+  );
 }
 
 function expectKind<K extends FetchResult['kind']>(
@@ -402,6 +439,37 @@ describe('page-fetching', () => {
     expect(result.reason).toBe('unsupported-content-type');
   });
 
+  it.each([
+    'file:///etc/passwd',
+    'http://localhost/careers',
+    'http://10.0.0.1/careers',
+    'http://169.254.169.254/latest/meta-data/',
+  ])('AC-21: %s without allow-local gives invalid-url and makes no request', async (url) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const result = await fetcher(createClock(), { allowLocal: false }).fetchPage({
+      url,
+      validators: EMPTY,
+    });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('invalid-url');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('AC-21: a local server URL without allow-local gives invalid-url and the server sees nothing', async () => {
+    const server = await startServer({ '/careers': html(PAGE) });
+
+    const result = await fetcher(createClock(), { allowLocal: false }).fetchPage({
+      url: `${server.origin}/careers`,
+      validators: EMPTY,
+    });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('invalid-url');
+    expect(server.requests).toHaveLength(0);
+  });
+
   it('AC-22: fetchPage resolves with kind failed, never throwing, for every failure', async () => {
     const server = await startServer({
       '/missing': status(404),
@@ -417,20 +485,94 @@ describe('page-fetching', () => {
     const closedPort = (probe.address() as AddressInfo).port;
     await new Promise<void>((resolve) => probe.close(() => resolve()));
 
-    const urls = [
-      'not a url',
-      'ftp://example.com/careers',
-      `http://127.0.0.1:${closedPort}/`,
-      `${server.origin}/missing`,
-      `${server.origin}/broken`,
-      `${server.origin}/busy`,
-      `${server.origin}/doc`,
-      `${server.origin}/loop`,
+    const cases: Array<{ url: string; allowLocal: boolean }> = [
+      { url: 'not a url', allowLocal: true },
+      { url: 'ftp://example.com/careers', allowLocal: true },
+      { url: 'http://10.0.0.1/', allowLocal: false },
+      { url: `http://127.0.0.1:${closedPort}/`, allowLocal: true },
+      { url: `${server.origin}/missing`, allowLocal: true },
+      { url: `${server.origin}/broken`, allowLocal: true },
+      { url: `${server.origin}/busy`, allowLocal: true },
+      { url: `${server.origin}/doc`, allowLocal: true },
+      { url: `${server.origin}/loop`, allowLocal: true },
     ];
 
-    for (const url of urls) {
-      const promise = fetcher(createClock()).fetchPage({ url, validators: EMPTY });
+    for (const { url, allowLocal } of cases) {
+      const promise = fetcher(createClock(), { allowLocal }).fetchPage({ url, validators: EMPTY });
       await expect(promise, url).resolves.toMatchObject({ kind: 'failed' });
     }
+  });
+
+  // ---------------------------------------------------------------- Review fixes
+
+  describe('Review fixes', () => {
+    it.each([
+      ['loopback.test', '127.0.0.1'],
+      ['private.test', '10.0.0.1'],
+      ['metadata.test', '169.254.169.254'],
+      ['loopback6.test', '::1'],
+      ['nat64-metadata.test', '64:ff9b::a9fe:a9fe'],
+    ])(
+      'AC-26: %s resolving to %s without allow-local gives invalid-url and no request',
+      async (hostname, address) => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const dns = fakeLookup({ [hostname]: [address] });
+
+        const result = await fetcher(createClock(), {
+          allowLocal: false,
+          lookup: dns.lookup,
+        }).fetchPage({ url: `http://${hostname}/careers`, validators: EMPTY });
+
+        expectKind(result, 'failed');
+        expect(result.reason).toBe('invalid-url');
+        expect(dns.calls).toContain(hostname);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      },
+    );
+
+    it('AC-27: a host name resolving to one public and one private address gives invalid-url', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({ 'mixed.test': ['93.184.215.14', '10.0.0.1'] });
+
+      const result = await fetcher(createClock(), {
+        allowLocal: false,
+        lookup: dns.lookup,
+      }).fetchPage({ url: 'http://mixed.test/careers', validators: EMPTY });
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('invalid-url');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('AC-28: a redirect to a host name resolving to a private address gives invalid-url, with no request to it', async () => {
+      const server = await startServer({ '/jump': redirect('http://internal.test/careers') });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({ 'internal.test': ['10.0.0.1'] });
+
+      const result = await fetcher(createClock(), {
+        allowLocal: ['127.0.0.1', '::1'],
+        lookup: dns.lookup,
+      }).fetchPage({ url: `${server.origin}/jump`, validators: EMPTY });
+
+      expect(server.pageRequests('/jump')).toHaveLength(1);
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('invalid-url');
+      expect(fetchedHosts(fetchSpy)).not.toContain('internal.test');
+    });
+
+    it('AC-29: a host name whose DNS lookup fails gives network', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const dns = fakeLookup({});
+
+      const result = await fetcher(createClock(), {
+        allowLocal: false,
+        lookup: dns.lookup,
+      }).fetchPage({ url: 'http://nowhere.test/careers', validators: EMPTY });
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('network');
+      expect(dns.calls).toContain('nowhere.test');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
   });
 });

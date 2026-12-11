@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { FetchFailure, FetchPage, FetchResult, Validators } from './types.ts';
+import { type AllowLocal, checkAddresses, checkUrl, type Lookup } from './url-guard.ts';
 
 /** One budget per `fetchPage` call: every redirect hop and the body together (spec Decision 12). */
 export const FETCH_BUDGET_MS = 20_000;
@@ -18,6 +20,13 @@ export interface PageFetcherOptions {
   now?: () => number;
   /** Resolves after `ms`; rejects when `signal` aborts. Injected so tests can use a fake clock. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Resolves a host name to every address. Default: `node:dns/promises` with `all: true`. */
+  lookup?: Lookup;
+  /**
+   * Tests only: `true` skips the local and private address checks; a list allows just those
+   * addresses (a local test server) past them.
+   */
+  allowLocal?: AllowLocal;
 }
 
 /** Network time one `fetchPage` call has used so far. */
@@ -45,19 +54,11 @@ function describeError(error: unknown): string {
   return `${error.message}${cause}`;
 }
 
-/** `http:` and `https:` only. Returns an error message when the URL is refused. */
-function parseUrl(raw: string): URL | string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return 'not a valid URL';
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return `unsupported scheme ${url.protocol}`;
-  }
-  return url;
-}
+const defaultLookup: Lookup = async (hostname) =>
+  (await dnsLookup(hostname, { all: true, verbatim: true })).map(({ address, family }) => ({
+    address,
+    family: family === 6 ? 6 : 4,
+  }));
 
 const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   delay(ms, undefined, signal ? { signal } : {});
@@ -114,11 +115,13 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
 export function createPageFetcher(options: PageFetcherOptions): { fetchPage: FetchPage } {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
+  const allowLocal = options.allowLocal ?? false;
+  const lookup = options.lookup ?? defaultLookup;
   const userAgent = `${BOT_TOKEN}/${BOT_VERSION} (+${options.botInfoUrl})`;
 
   /**
-   * One HTTP request inside the fetch's budget: send it and let `onResponse` handle the response,
-   * body included. Its time is added to `budget`.
+   * One HTTP request inside the fetch's budget: resolve and check the host's addresses, send it,
+   * and let `onResponse` handle the response, body included. Its time is added to `budget`.
    */
   async function timed<T>(
     url: URL,
@@ -142,6 +145,10 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
       () => undefined,
     );
     try {
+      const check = await checkAddresses(url, allowLocal, lookup);
+      if (timedOut) return timeout();
+      if (check && 'refused' in check) return fail('invalid-url', check.refused);
+      if (check) return fail('network', check.lookupFailed);
       const response = await fetch(url, { headers, redirect: 'manual', signal: request.signal });
       return await onResponse(response, () => request.abort());
     } catch (error) {
@@ -227,7 +234,7 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
     const budget: Budget = { usedMs: 0 };
     let target = raw;
     for (let redirects = 0; ; redirects++) {
-      const url = parseUrl(target);
+      const url = checkUrl(target, allowLocal);
       if (typeof url === 'string') return fail('invalid-url', url);
 
       const outcome = await timed(url, budget, headers, (response, abort) =>
