@@ -19,6 +19,7 @@
     "db:generate": "pnpm --filter @job-alerts/db generate",
     "db:migrate": "pnpm --filter @job-alerts/db migrate",
     "db:readonly-role": "pnpm --filter @job-alerts/db readonly-role",
+    "fixture:capture": "pnpm --filter @job-alerts/worker capture-fixture",
     "retro:collect": "node packages/retro/src/bin/collect.ts",
     "dev": "pnpm --filter @job-alerts/worker dev"
   },
