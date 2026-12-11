@@ -1,8 +1,12 @@
 import { z } from 'zod';
 
+/** Public page about the bot, sent in the User-Agent (page-fetching Decision 5). */
+export const botInfoUrlSchema = z.url({ protocol: /^https?$/ });
+
 const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  BOT_INFO_URL: botInfoUrlSchema,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

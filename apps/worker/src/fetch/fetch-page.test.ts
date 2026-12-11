@@ -1,0 +1,436 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPageFetcher } from './fetch-page.ts';
+import type { FetchResult, Validators } from './types.ts';
+
+const BOT_INFO_URL = 'https://github.com/example/job-alerts#readme';
+const EMPTY: Validators = { etag: null, lastModified: null, contentHash: null };
+const TIMEOUT_MS = 20_000;
+const MB = 1024 * 1024;
+
+// ---------------------------------------------------------------------------------------------
+// Fake clock. A `sleep` called with an AbortSignal is a deadline timer (the 20 s budget, Decision
+// 12): it stays pending until `advance` reaches it, and rejects when aborted, like
+// `timers/promises`. A `sleep` without a signal is a per-host gap wait: it moves the clock forward
+// and resolves at once.
+// ---------------------------------------------------------------------------------------------
+
+interface Timer {
+  due: number;
+  resolve: () => void;
+}
+
+function createClock(start = Date.parse('2026-12-10T00:00:00Z')) {
+  let current = start;
+  const timers = new Set<Timer>();
+  const fire = () => {
+    for (const timer of [...timers]) {
+      if (timer.due <= current) {
+        timers.delete(timer);
+        timer.resolve();
+      }
+    }
+  };
+  return {
+    now: () => current,
+    sleep(ms: number, signal?: AbortSignal): Promise<void> {
+      return new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(signal.reason as Error);
+          return;
+        }
+        const timer: Timer = { due: current + Math.max(0, ms), resolve };
+        timers.add(timer);
+        if (signal) {
+          signal.addEventListener(
+            'abort',
+            () => {
+              timers.delete(timer);
+              reject(signal.reason as Error);
+            },
+            { once: true },
+          );
+        } else {
+          current = Math.max(current, timer.due);
+          setImmediate(fire);
+        }
+      });
+    },
+    advance(ms: number) {
+      current += ms;
+      fire();
+    },
+  };
+}
+
+type Clock = ReturnType<typeof createClock>;
+
+// ---------------------------------------------------------------------------------------------
+// Local test server on 127.0.0.1. Every request is recorded with the fake clock's time.
+// ---------------------------------------------------------------------------------------------
+
+interface SeenRequest {
+  path: string;
+  host: string;
+  headers: http.IncomingHttpHeaders;
+  at: number;
+}
+
+type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
+
+interface TestServer {
+  origin: string;
+  port: number;
+  requests: SeenRequest[];
+  pageRequests: (path: string) => SeenRequest[];
+}
+
+const openServers: http.Server[] = [];
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(
+    openServers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    ),
+  );
+});
+
+/** Routes by path; unknown paths answer 404. */
+async function startServer(routes: Record<string, Handler>, clock?: Clock): Promise<TestServer> {
+  const requests: SeenRequest[] = [];
+  const server = http.createServer((req, res) => {
+    const path = new URL(req.url ?? '/', 'http://placeholder').pathname;
+    requests.push({
+      path,
+      host: req.headers.host ?? '',
+      headers: req.headers,
+      at: clock?.now() ?? 0,
+    });
+    const route = routes[path];
+    if (route) return route(req, res);
+    res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+  });
+  openServers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    port,
+    requests,
+    pageRequests: (path) => requests.filter((r) => r.path === path),
+  };
+}
+
+const html =
+  (body: string, headers: Record<string, string> = {}): Handler =>
+  (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers }).end(body);
+  };
+
+const status =
+  (code: number, headers: Record<string, string> = {}): Handler =>
+  (_req, res) => {
+    res.writeHead(code, { 'content-type': 'text/plain', ...headers }).end(`status ${code}`);
+  };
+
+const redirect =
+  (location: string, code = 302): Handler =>
+  (_req, res) => {
+    res.writeHead(code, { location }).end();
+  };
+
+function fetcher(clock: Clock = createClock()) {
+  return createPageFetcher({ botInfoUrl: BOT_INFO_URL, now: clock.now, sleep: clock.sleep });
+}
+
+function expectKind<K extends FetchResult['kind']>(
+  result: FetchResult,
+  kind: K,
+): asserts result is Extract<FetchResult, { kind: K }> {
+  expect(result.kind, JSON.stringify(result).slice(0, 300)).toBe(kind);
+}
+
+/** Poll real time until `condition` holds (the fake clock does not drive the test server). */
+async function waitFor(condition: () => boolean, ms = 5000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('waitFor timed out');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const PAGE =
+  '<!doctype html><html><body><h1>Careers at Café Ltd</h1><ul><li>Engineer</li></ul></body></html>';
+
+describe('page-fetching', () => {
+  // ---------------------------------------------------------------- Fetched
+
+  it('AC-1: a 200 text/html page with ETag and Last-Modified is fetched with body, url, type and validators', async () => {
+    const server = await startServer({
+      '/careers': html(PAGE, { etag: '"v1"', 'last-modified': 'Wed, 09 Dec 2026 10:00:00 GMT' }),
+    });
+
+    const result = await fetcher().fetchPage({
+      url: `${server.origin}/careers`,
+      validators: EMPTY,
+    });
+
+    expectKind(result, 'fetched');
+    expect(result.body).toBe(PAGE);
+    expect(result.url).toBe(`${server.origin}/careers`);
+    expect(result.contentType).toMatch(/^text\/html/);
+    expect(result.validators.etag).toBe('"v1"');
+    expect(result.validators.lastModified).toBe('Wed, 09 Dec 2026 10:00:00 GMT');
+    expect(result.validators.contentHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('AC-2: after two redirects, url is the last URL in the chain', async () => {
+    const server = await startServer({
+      '/a': redirect('/b'),
+      '/b': redirect('/c', 301),
+      '/c': html(PAGE),
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/a`, validators: EMPTY });
+
+    expectKind(result, 'fetched');
+    expect(result.url).toBe(`${server.origin}/c`);
+    expect(server.pageRequests('/c')).toHaveLength(1);
+  });
+
+  it('AC-3: every request carries a JobAlertsBot User-Agent with the BOT_INFO_URL', async () => {
+    const server = await startServer({
+      '/a': redirect('/careers'),
+      '/careers': html(PAGE),
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/a`, validators: EMPTY });
+
+    expectKind(result, 'fetched');
+    expect(server.requests.map((r) => r.path).sort()).toEqual(['/a', '/careers']);
+    for (const request of server.requests) {
+      const userAgent = request.headers['user-agent'] ?? '';
+      expect(userAgent, request.path).toMatch(/^JobAlertsBot\//);
+      expect(userAgent, request.path).toContain(BOT_INFO_URL);
+    }
+  });
+
+  // ---------------------------------------------------------------- Not modified
+
+  it('AC-4: stored etag and lastModified are sent as conditional headers, and a 304 is not-modified', async () => {
+    const server = await startServer({ '/careers': status(304) });
+    const validators: Validators = {
+      etag: '"v7"',
+      lastModified: 'Tue, 08 Dec 2026 09:00:00 GMT',
+      contentHash: 'a'.repeat(64),
+    };
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/careers`, validators });
+
+    const [request] = server.pageRequests('/careers');
+    expect(request?.headers['if-none-match']).toBe('"v7"');
+    expect(request?.headers['if-modified-since']).toBe('Tue, 08 Dec 2026 09:00:00 GMT');
+    expectKind(result, 'not-modified');
+    expect(result.validators).toEqual(validators);
+  });
+
+  it('AC-5: a 200 whose body matches the stored contentHash is not-modified', async () => {
+    const server = await startServer({ '/careers': html(PAGE) });
+    const { fetchPage } = fetcher();
+    const first = await fetchPage({ url: `${server.origin}/careers`, validators: EMPTY });
+    expectKind(first, 'fetched');
+
+    const second = await fetchPage({
+      url: `${server.origin}/careers`,
+      validators: first.validators,
+    });
+
+    expect(server.pageRequests('/careers')).toHaveLength(2);
+    expectKind(second, 'not-modified');
+    expect(second.validators.contentHash).toBe(first.validators.contentHash);
+  });
+
+  it('AC-6: a 200 with one changed byte is fetched with a different contentHash', async () => {
+    let body = PAGE;
+    const server = await startServer({ '/careers': (req, res) => html(body)(req, res) });
+    const { fetchPage } = fetcher();
+    const first = await fetchPage({ url: `${server.origin}/careers`, validators: EMPTY });
+    expectKind(first, 'fetched');
+
+    body = PAGE.replace('Engineer', 'Engineeq');
+    const second = await fetchPage({
+      url: `${server.origin}/careers`,
+      validators: first.validators,
+    });
+
+    expectKind(second, 'fetched');
+    expect(second.body).toBe(body);
+    expect(second.validators.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(second.validators.contentHash).not.toBe(first.validators.contentHash);
+  });
+
+  // ---------------------------------------------------------------- Failures
+
+  it('AC-14: a server that does not respond within 20 seconds gives timeout', async () => {
+    const clock = createClock();
+    const server = await startServer({
+      '/slow': () => {
+        // Never answers.
+      },
+    });
+
+    const pending = fetcher(clock).fetchPage({ url: `${server.origin}/slow`, validators: EMPTY });
+    await waitFor(() => server.pageRequests('/slow').length === 1);
+    clock.advance(TIMEOUT_MS);
+    const result = await pending;
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('timeout');
+  });
+
+  it('AC-15: a refused connection gives network', async () => {
+    const probe = http.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const { port } = probe.address() as AddressInfo;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+
+    const result = await fetcher().fetchPage({
+      url: `http://127.0.0.1:${port}/careers`,
+      validators: EMPTY,
+    });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('network');
+  });
+
+  it('AC-16: 404 gives http-4xx and 500 gives http-5xx, each naming the status code', async () => {
+    const server = await startServer({ '/missing': status(404), '/broken': status(500) });
+    const { fetchPage } = fetcher();
+
+    const missing = await fetchPage({ url: `${server.origin}/missing`, validators: EMPTY });
+    const broken = await fetchPage({ url: `${server.origin}/broken`, validators: EMPTY });
+
+    expectKind(missing, 'failed');
+    expect(missing.reason).toBe('http-4xx');
+    expect(missing.message).toContain('404');
+    expectKind(broken, 'failed');
+    expect(broken.reason).toBe('http-5xx');
+    expect(broken.message).toContain('500');
+  });
+
+  it('AC-17: a 429 with Retry-After: 120 fails with retryAfterSeconds 120', async () => {
+    const server = await startServer({ '/busy': status(429, { 'retry-after': '120' }) });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/busy`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.retryAfterSeconds).toBe(120);
+  });
+
+  it('AC-18: a chain of 6 redirects gives too-many-redirects', async () => {
+    const routes: Record<string, Handler> = { '/r6': html(PAGE) };
+    for (let i = 0; i < 6; i++) routes[`/r${i}`] = redirect(`/r${i + 1}`);
+    const server = await startServer(routes);
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/r0`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('too-many-redirects');
+    expect(server.pageRequests('/r6')).toHaveLength(0);
+  });
+
+  it('AC-18: a chain of exactly 5 redirects is still followed', async () => {
+    const routes: Record<string, Handler> = { '/r5': html(PAGE) };
+    for (let i = 0; i < 5; i++) routes[`/r${i}`] = redirect(`/r${i + 1}`);
+    const server = await startServer(routes);
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/r0`, validators: EMPTY });
+
+    expectKind(result, 'fetched');
+    expect(result.url).toBe(`${server.origin}/r5`);
+  });
+
+  it('AC-19: a body over 5 MB gives too-large and reading stops soon after 5 MB', async () => {
+    const TOTAL = 50 * MB;
+    const chunk = Buffer.alloc(64 * 1024, 'a');
+    let written = 0;
+    let finished!: () => void;
+    const done = new Promise<void>((resolve) => (finished = resolve));
+    const server = await startServer({
+      '/huge': (_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.on('close', finished);
+        const pump = () => {
+          while (written < TOTAL && !res.destroyed) {
+            written += chunk.length;
+            if (!res.write(chunk)) {
+              res.once('drain', pump);
+              return;
+            }
+          }
+          if (written >= TOTAL) res.end();
+        };
+        pump();
+      },
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/huge`, validators: EMPTY });
+    await done;
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('too-large');
+    // Loose bound: socket buffers let the server write somewhat past 5 MB before backpressure.
+    expect(written).toBeLessThan(20 * MB);
+  });
+
+  it('AC-20: a 200 application/pdf response gives unsupported-content-type', async () => {
+    const server = await startServer({
+      '/doc': (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/pdf' }).end('%PDF-1.7');
+      },
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/doc`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('unsupported-content-type');
+  });
+
+  it('AC-22: fetchPage resolves with kind failed, never throwing, for every failure', async () => {
+    const server = await startServer({
+      '/missing': status(404),
+      '/broken': status(500),
+      '/busy': status(503, { 'retry-after': '30' }),
+      '/doc': (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/pdf' }).end('%PDF-1.7');
+      },
+      '/loop': redirect('/loop'),
+    });
+    const probe = http.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const closedPort = (probe.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+
+    const urls = [
+      'not a url',
+      'ftp://example.com/careers',
+      `http://127.0.0.1:${closedPort}/`,
+      `${server.origin}/missing`,
+      `${server.origin}/broken`,
+      `${server.origin}/busy`,
+      `${server.origin}/doc`,
+      `${server.origin}/loop`,
+    ];
+
+    for (const url of urls) {
+      const promise = fetcher(createClock()).fetchPage({ url, validators: EMPTY });
+      await expect(promise, url).resolves.toMatchObject({ kind: 'failed' });
+    }
+  });
+});
