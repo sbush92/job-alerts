@@ -7,6 +7,7 @@ import type { FetchResult, Validators } from './types.ts';
 const BOT_INFO_URL = 'https://github.com/example/job-alerts#readme';
 const EMPTY: Validators = { etag: null, lastModified: null, contentHash: null };
 const TIMEOUT_MS = 20_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
@@ -84,6 +85,7 @@ interface TestServer {
   port: number;
   requests: SeenRequest[];
   pageRequests: (path: string) => SeenRequest[];
+  robotsRequests: () => SeenRequest[];
 }
 
 const openServers: http.Server[] = [];
@@ -101,7 +103,7 @@ afterEach(async () => {
   );
 });
 
-/** Routes by path; unknown paths answer 404. */
+/** Routes by path. `/robots.txt` defaults to 404 (allow all) unless a route is given. */
 async function startServer(routes: Record<string, Handler>, clock?: Clock): Promise<TestServer> {
   const requests: SeenRequest[] = [];
   const server = http.createServer((req, res) => {
@@ -124,6 +126,7 @@ async function startServer(routes: Record<string, Handler>, clock?: Clock): Prom
     port,
     requests,
     pageRequests: (path) => requests.filter((r) => r.path === path),
+    robotsRequests: () => requests.filter((r) => r.path === '/robots.txt'),
   };
 }
 
@@ -143,6 +146,12 @@ const redirect =
   (location: string, code = 302): Handler =>
   (_req, res) => {
     res.writeHead(code, { location }).end();
+  };
+
+const robots =
+  (text: string): Handler =>
+  (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain' }).end(text);
   };
 
 type Lookup = (hostname: string) => Promise<Array<{ address: string; family: 4 | 6 }>>;
@@ -243,6 +252,7 @@ describe('page-fetching', () => {
 
   it('AC-3: every request carries a JobAlertsBot User-Agent with the BOT_INFO_URL', async () => {
     const server = await startServer({
+      '/robots.txt': robots('User-agent: *\nAllow: /\n'),
       '/a': redirect('/careers'),
       '/careers': html(PAGE),
     });
@@ -250,7 +260,7 @@ describe('page-fetching', () => {
     const result = await fetcher().fetchPage({ url: `${server.origin}/a`, validators: EMPTY });
 
     expectKind(result, 'fetched');
-    expect(server.requests.map((r) => r.path).sort()).toEqual(['/a', '/careers']);
+    expect(server.requests.map((r) => r.path).sort()).toEqual(['/a', '/careers', '/robots.txt']);
     for (const request of server.requests) {
       const userAgent = request.headers['user-agent'] ?? '';
       expect(userAgent, request.path).toMatch(/^JobAlertsBot\//);
@@ -310,6 +320,85 @@ describe('page-fetching', () => {
     expect(second.body).toBe(body);
     expect(second.validators.contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(second.validators.contentHash).not.toBe(first.validators.contentHash);
+  });
+
+  // ---------------------------------------------------------------- robots.txt
+
+  it('AC-7: robots.txt disallowing the path for JobAlertsBot gives robots-disallowed and no page request', async () => {
+    const server = await startServer({
+      '/robots.txt': robots('User-agent: JobAlertsBot\nDisallow: /jobs\n'),
+      '/jobs': html(PAGE),
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/jobs`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('robots-disallowed');
+    expect(server.pageRequests('/jobs')).toHaveLength(0);
+  });
+
+  it('AC-8: a JobAlertsBot group that allows the path wins over a * group that disallows it', async () => {
+    const server = await startServer({
+      '/robots.txt': robots('User-agent: *\nDisallow: /\n\nUser-agent: JobAlertsBot\nAllow: /\n'),
+      '/jobs': html(PAGE),
+    });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/jobs`, validators: EMPTY });
+
+    expectKind(result, 'fetched');
+    expect(server.pageRequests('/jobs')).toHaveLength(1);
+  });
+
+  it('AC-9: robots.txt returning 404 allows the page', async () => {
+    const server = await startServer({ '/robots.txt': status(404), '/jobs': html(PAGE) });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/jobs`, validators: EMPTY });
+
+    expectKind(result, 'fetched');
+    expect(server.robotsRequests()).toHaveLength(1);
+  });
+
+  it('AC-10: robots.txt returning 500 gives robots-disallowed and no page request', async () => {
+    const server = await startServer({ '/robots.txt': status(500), '/jobs': html(PAGE) });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/jobs`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('robots-disallowed');
+    expect(server.pageRequests('/jobs')).toHaveLength(0);
+  });
+
+  it('AC-11: robots.txt is requested once per origin within 24 hours, and again after', async () => {
+    const clock = createClock();
+    const server = await startServer({
+      '/robots.txt': robots('User-agent: *\nAllow: /\n'),
+      '/one': html(PAGE),
+      '/two': html(PAGE),
+    });
+    const { fetchPage } = fetcher(clock);
+
+    expectKind(await fetchPage({ url: `${server.origin}/one`, validators: EMPTY }), 'fetched');
+    expectKind(await fetchPage({ url: `${server.origin}/two`, validators: EMPTY }), 'fetched');
+    expect(server.robotsRequests()).toHaveLength(1);
+
+    clock.advance(DAY_MS + 1000);
+    expectKind(await fetchPage({ url: `${server.origin}/one`, validators: EMPTY }), 'fetched');
+    expect(server.robotsRequests()).toHaveLength(2);
+  });
+
+  it('AC-12: a redirect to another origin whose robots.txt disallows the target gives robots-disallowed', async () => {
+    const other = await startServer({
+      '/robots.txt': robots('User-agent: *\nDisallow: /target\n'),
+      '/target': html(PAGE),
+    });
+    const server = await startServer({ '/jump': redirect(`${other.origin}/target`) });
+
+    const result = await fetcher().fetchPage({ url: `${server.origin}/jump`, validators: EMPTY });
+
+    expectKind(result, 'failed');
+    expect(result.reason).toBe('robots-disallowed');
+    expect(other.robotsRequests()).toHaveLength(1);
+    expect(other.pageRequests('/target')).toHaveLength(0);
   });
 
   // ---------------------------------------------------------------- Failures
@@ -472,6 +561,8 @@ describe('page-fetching', () => {
 
   it('AC-22: fetchPage resolves with kind failed, never throwing, for every failure', async () => {
     const server = await startServer({
+      '/robots.txt': robots('User-agent: JobAlertsBot\nDisallow: /blocked\n'),
+      '/blocked': html(PAGE),
       '/missing': status(404),
       '/broken': status(500),
       '/busy': status(503, { 'retry-after': '30' }),
@@ -489,6 +580,7 @@ describe('page-fetching', () => {
       { url: 'not a url', allowLocal: true },
       { url: 'ftp://example.com/careers', allowLocal: true },
       { url: 'http://10.0.0.1/', allowLocal: false },
+      { url: `${server.origin}/blocked`, allowLocal: true },
       { url: `http://127.0.0.1:${closedPort}/`, allowLocal: true },
       { url: `${server.origin}/missing`, allowLocal: true },
       { url: `${server.origin}/broken`, allowLocal: true },
@@ -573,6 +665,42 @@ describe('page-fetching', () => {
       expect(result.reason).toBe('network');
       expect(dns.calls).toContain('nowhere.test');
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('AC-30: robots.txt after 12 s and the page 12 s later exceed the one 20 s budget', async () => {
+      const clock = createClock();
+      const held: Partial<Record<'robots' | 'page', http.ServerResponse>> = {};
+      const server = await startServer({
+        '/robots.txt': (_req, res) => {
+          held.robots = res;
+        },
+        '/careers': (_req, res) => {
+          held.page = res;
+        },
+      });
+
+      const pending = fetcher(clock).fetchPage({
+        url: `${server.origin}/careers`,
+        validators: EMPTY,
+      });
+
+      await waitFor(() => held.robots !== undefined);
+      clock.advance(12_000);
+      held
+        .robots!.writeHead(200, { 'content-type': 'text/plain' })
+        .end('User-agent: *\nAllow: /\n');
+
+      await waitFor(() => held.page !== undefined);
+      clock.advance(12_000);
+      // Answer after the budget has run out; a fetcher that already gave up never reads this.
+      await new Promise((resolve) => setImmediate(resolve));
+      if (!held.page!.destroyed) {
+        held.page!.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE);
+      }
+      const result = await pending;
+
+      expectKind(result, 'failed');
+      expect(result.reason).toBe('timeout');
     });
   });
 });

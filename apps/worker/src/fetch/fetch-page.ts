@@ -1,13 +1,20 @@
 import { createHash } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import robotsParser from 'robots-parser';
 import type { FetchFailure, FetchPage, FetchResult, Validators } from './types.ts';
 import { type AllowLocal, checkAddresses, checkUrl, type Lookup } from './url-guard.ts';
 
-/** One budget per `fetchPage` call: every redirect hop and the body together (spec Decision 12). */
+/**
+ * One budget per `fetchPage` call: robots.txt, every redirect hop and the body together, not
+ * counting per-host gap waits (spec Decision 12).
+ */
 export const FETCH_BUDGET_MS = 20_000;
+export const ROBOTS_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_REDIRECTS = 5;
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+/** RFC 9309: parse at least the first 500 KiB of robots.txt. */
+const MAX_ROBOTS_BYTES = 500 * 1024;
 const BOT_TOKEN = 'JobAlertsBot';
 const BOT_VERSION = '0.1';
 const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
@@ -38,10 +45,20 @@ type Failed = Extract<FetchResult, { kind: 'failed' }>;
 interface Redirect {
   redirect: string | null;
 }
+interface RobotsRules {
+  isDisallowed(url: string, ua?: string): boolean | undefined;
+}
+
+const ALLOW_ALL: RobotsRules = { isDisallowed: () => false };
+
 function fail(reason: FetchFailure, message: string, retryAfterSeconds?: number): Failed {
   return retryAfterSeconds === undefined
     ? { kind: 'failed', reason, message }
     : { kind: 'failed', reason, message, retryAfterSeconds };
+}
+
+function isFailed(value: unknown): value is Failed {
+  return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'failed';
 }
 
 function isRedirect(value: unknown): value is Redirect {
@@ -111,13 +128,18 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
   return Number.isNaN(date) ? undefined : Math.max(0, Math.ceil((date - now) / 1000));
 }
 
-/** Create the worker's page fetcher. */
+/**
+ * Create the worker's page fetcher. The robots.txt cache belongs to the returned instance, so one
+ * worker process should share one fetcher.
+ */
 export function createPageFetcher(options: PageFetcherOptions): { fetchPage: FetchPage } {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const allowLocal = options.allowLocal ?? false;
   const lookup = options.lookup ?? defaultLookup;
   const userAgent = `${BOT_TOKEN}/${BOT_VERSION} (+${options.botInfoUrl})`;
+
+  const robotsCache = new Map<string, { expires: number; rules: Promise<RobotsRules | Failed> }>();
 
   /**
    * One HTTP request inside the fetch's budget: resolve and check the host's addresses, send it,
@@ -158,6 +180,65 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
       timer.abort();
       budget.usedMs += Math.max(0, now() - startedAt);
     }
+  }
+
+  async function loadRobots(origin: string, budget: Budget): Promise<RobotsRules | Failed> {
+    const robotsUrl = new URL('/robots.txt', origin);
+    let target = robotsUrl;
+    for (let redirects = 0; ; redirects++) {
+      const outcome = await timed(
+        target,
+        budget,
+        { 'user-agent': userAgent, accept: 'text/plain' },
+        async (response, abort): Promise<RobotsRules | Failed | Redirect> => {
+          if (REDIRECT_CODES.has(response.status)) {
+            await discard(response);
+            return { redirect: response.headers.get('location') };
+          }
+          if (response.status >= 500) {
+            await discard(response);
+            return fail(
+              'robots-disallowed',
+              `robots.txt for ${origin} answered HTTP ${response.status}, so nothing is allowed until it recovers`,
+            );
+          }
+          if (response.status < 200 || response.status >= 300) {
+            // Any 4xx (and anything else unexpected) means robots.txt is unavailable: allow all.
+            await discard(response);
+            return ALLOW_ALL;
+          }
+          const { bytes } = await readBody(response, MAX_ROBOTS_BYTES, abort);
+          return robotsParser(robotsUrl.href, new TextDecoder().decode(bytes));
+        },
+      );
+      if (!isRedirect(outcome)) return outcome;
+      // RFC 9309: after too many redirects, robots.txt counts as unavailable.
+      if (redirects >= MAX_REDIRECTS || outcome.redirect === null) return ALLOW_ALL;
+      let next: URL;
+      try {
+        next = new URL(outcome.redirect, target);
+      } catch {
+        return ALLOW_ALL;
+      }
+      const checked = checkUrl(next.href, allowLocal);
+      if (typeof checked === 'string') {
+        return fail('robots-disallowed', `robots.txt for ${origin} redirects to a refused URL`);
+      }
+      target = checked;
+    }
+  }
+
+  /** Cached for ROBOTS_TTL_MS per origin. Failures (5xx, network, timeout) are not cached. */
+  function robotsFor(url: URL, budget: Budget): Promise<RobotsRules | Failed> {
+    const key = url.origin;
+    const cached = robotsCache.get(key);
+    if (cached && cached.expires > now()) return cached.rules;
+    const entry = { expires: now() + ROBOTS_TTL_MS, rules: loadRobots(key, budget) };
+    robotsCache.set(key, entry);
+    void entry.rules.then((rules) => {
+      if (isFailed(rules) && robotsCache.get(key) === entry) robotsCache.delete(key);
+    });
+    return entry.rules;
   }
 
   async function handlePage(
@@ -236,6 +317,12 @@ export function createPageFetcher(options: PageFetcherOptions): { fetchPage: Fet
     for (let redirects = 0; ; redirects++) {
       const url = checkUrl(target, allowLocal);
       if (typeof url === 'string') return fail('invalid-url', url);
+
+      const rules = await robotsFor(url, budget);
+      if (isFailed(rules)) return rules;
+      if (rules.isDisallowed(url.href, BOT_TOKEN) === true) {
+        return fail('robots-disallowed', `robots.txt disallows ${url.pathname} for ${BOT_TOKEN}`);
+      }
 
       const outcome = await timed(url, budget, headers, (response, abort) =>
         handlePage(url, response, abort, validators),
