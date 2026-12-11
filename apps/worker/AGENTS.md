@@ -16,13 +16,14 @@ pnpm exec vitest run --project worker extract      # extractor fixture tests onl
 
 - `main.ts`: reads env, wires logger, DB and Redis, starts the workers, logs `worker ready`. `env.ts`: `parseEnv` (errors name variables, never print values). `runtime.ts`: `startWorkers` and `registerShutdown`. `registry.ts` and `processors.ts`: queue name to `{ schema, process(payload, deps) }`, empty until `watch-check`.
 - `extract/`: `extract({ body, url, contentType })` in `index.ts`, pure and synchronous (spec: `docs/specs/posting-extraction.md`). Tries `schema-org.ts` (JSON-LD `JobPosting`), then `css-selectors.ts` with the host's rule from `rules.ts`; `normalise.ts` cleans titles, resolves URLs and keys postings. Returns `ok: false` (`unsupported-page`, `layout-changed`) instead of throwing. Add a site rule with the `add-extractor` skill.
+- `notify/` (spec: `docs/specs/alert-email.md`): `renderAlertEmail` in `render-alert-email.ts` builds the subject, text and HTML (HTML-escaped, only http(s) links, unsubscribe and watched-page links in both bodies). `alertIdempotencyKey(watchId, postingKeys)` in `idempotency-key.ts` gives `alert/<watchId>/<sha256 of sorted keys>`. Sending through Resend: planned.
 
 Planned layout for the watch loop:
 
 - `fetch/`: HTTP client (robots.txt, User-Agent, per-domain rate limit, ETag/Last-Modified), with Playwright fallback.
 - `diff/`: compares postings with the stored set by stable posting key.
 - `match/`: applies include/exclude keywords using the rules in `packages/shared`.
-- `notify/`: Resend email rendering and sending, plus alert dedupe.
+- `notify/`: Resend email sending (rendering and idempotency key exist, see Map).
 - `jobs/`: BullMQ processors. Keep these thin and call the modules above.
 
 ## Watch-loop rules
