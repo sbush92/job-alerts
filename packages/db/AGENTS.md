@@ -18,7 +18,7 @@ pnpm test:int                              # integration tests on a separate <de
 ## Map
 
 - `src/schema.ts`: Drizzle tables (`user`, `watch` with health columns, `posting`, `alert` outbox), snake_case columns. `migrations/`: generated SQL.
-- `src/client.ts`: `createDb(url)` returns `{ db, close }`. `src/migrate.ts`: `runMigrations({ databaseUrl })`.
+- `src/client.ts`: `createDb(url)` returns `{ db, close }`. `DbExecutor` is the client or a transaction on it. `index.ts` re-exports the query operators `and`, `eq`, `inArray`, `sql`, so apps don't depend on `drizzle-orm` directly. `src/migrate.ts`: `runMigrations({ databaseUrl })`.
 - `src/bin/migrate.ts`: the `pnpm db:migrate` CLI. Only `src/bin/` may read `process.env` in a package.
 - `src/admin.ts`: `prepareTestDatabase` (refuses a non-local `DATABASE_URL` with `assertLocalDatabaseUrl`, then drops, recreates and migrates `<db>_test`) and `recreateDatabase`. Used by the integration-test global setup only; never call them against a shared or remote server.
 - `src/readonly-role.ts`: `ensureReadonlyRole({ databaseUrl })` creates or updates the SELECT-only role for the Postgres MCP server (local URLs only, idempotent). CLI: `src/bin/readonly-role.ts`. Roles are cluster-wide, grants are per database; it is not a migration.
