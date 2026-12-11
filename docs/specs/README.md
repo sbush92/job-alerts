@@ -65,7 +65,7 @@ MVP specs, in rough build order. Write a spec just before you build the feature,
 | [`watch-check`](watch-check.md)                       | MVP         | worker, db         | approved                            |
 | `page-fetching`                                       | MVP         | worker             | not written                         |
 | [`posting-extraction`](posting-extraction.md)         | MVP         | worker, shared     | implemented                         |
-| [`keyword-matching`](keyword-matching.md)             | MVP         | shared             | approved                            |
+| [`keyword-matching`](keyword-matching.md)             | MVP         | shared             | implemented                         |
 | `alert-email`                                         | MVP         | worker             | not written                         |
 | `auth-magic-link`                                     | MVP         | api, web           | not written                         |
 | `watch-management`                                    | MVP         | api, web, shared   | not written                         |
