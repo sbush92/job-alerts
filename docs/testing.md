@@ -70,7 +70,7 @@ expect(result.ok && result.postings.map(({ title, url }) => ({ title, url }))).t
 2. Write `expected.json` by reading the page, not by running the extractor. The fixture is only useful if it is independent of the code under test.
 3. Run `pnpm exec vitest run packages/test-utils` to validate it.
 
-Capturing a real page means a live request. Check the site's terms and `robots.txt` first. A capture script arrives with `page-fetching`, so captures go through the same robots.txt and User-Agent rules as the worker.
+Capturing a real page means a live request. Check the site's terms and `robots.txt` first. Capture with `pnpm fixture:capture <url> <name> <strategy>` (needs `BOT_INFO_URL`, see `.env.example`). It fetches through the worker's `fetchPage`, so it obeys the same robots.txt, User-Agent and rate-limit rules, and writes `page.html`, `fixture.json` and a stub `expected.json` with no postings (an existing `expected.json` is kept). Then write `expected.json` by reading the page.
 
 ### Fixing a parser
 
