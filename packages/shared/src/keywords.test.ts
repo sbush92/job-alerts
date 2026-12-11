@@ -81,6 +81,17 @@ describe('keyword-matching', () => {
       check(c);
     });
 
+    it.each([
+      { include: ['java'], title: 'Java+Kotlin Engineer' },
+      { include: ['kotlin'], title: 'Java+Kotlin Engineer' },
+      { include: ['engineer'], title: 'Engineer#2' },
+    ])(
+      'AC-5: a + or # inside a word is a separator: $include matches "$title"',
+      ({ include, title }) => {
+        expect(matchPosting({ title }, { include, exclude: [] }).matches).toBe(true);
+      },
+    );
+
     it('AC-5: with both keywords listed, each title reports only its own language', () => {
       const keywords = { include: ['c++', 'c#'], exclude: [] };
       expect(matchPosting({ title: 'C++ Developer' }, keywords)).toEqual({

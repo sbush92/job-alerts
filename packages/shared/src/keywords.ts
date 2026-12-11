@@ -3,9 +3,10 @@ import { z } from 'zod';
 // Keyword matching rules (docs/specs/keyword-matching.md).
 
 // A token is a run of letters, marks and digits. A token that starts with a letter keeps
-// any trailing `+` or `#`, so `c++`, `c#` and `f#` stay whole words (Decision 3).
+// a trailing `+` or `#` run that ends it, so `c++`, `c#` and `f#` stay whole words (Decision 3),
+// while `Java+Kotlin` and `Engineer#2` still split into separate words.
 // Every other character is a separator.
-const TOKEN = /\p{L}[\p{L}\p{M}\p{N}]*[+#]*|[\p{L}\p{M}\p{N}]+/gu;
+const TOKEN = /\p{L}[\p{L}\p{M}\p{N}]*(?:[+#]+(?![\p{L}\p{M}\p{N}+#]))?|[\p{L}\p{M}\p{N}]+/gu;
 
 /** NFKC, locale-independent lower case, then split into words (rule 1). */
 function tokenize(text: string): string[] {
