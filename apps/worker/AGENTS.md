@@ -14,16 +14,19 @@ pnpm exec vitest run --project worker extract      # extractor fixture tests onl
 
 ## Map
 
-- `main.ts`: reads env, wires logger, DB and Redis, starts the workers, logs `worker ready`. `env.ts`: `parseEnv` (errors name variables, never print values). `runtime.ts`: `startWorkers` and `registerShutdown`. `registry.ts` and `processors.ts`: queue name to `{ schema, process(payload, deps) }`, empty until `watch-check`.
+- `main.ts`: reads env, wires logger, DB and Redis, starts the workers, logs `worker ready`. `env.ts`: `parseEnv` (errors name variables, never print values). `runtime.ts`: `startWorkers` and `registerShutdown`. `registry.ts` and `processors.ts`: queue name to `{ schema, process(payload, deps) }`, still empty (see below).
 - `extract/`: `extract({ body, url, contentType })` in `index.ts`, pure and synchronous (spec: `docs/specs/posting-extraction.md`). Tries `schema-org.ts` (JSON-LD `JobPosting`), then `css-selectors.ts` with the host's rule from `rules.ts`; `normalise.ts` cleans titles, resolves URLs and keys postings. Returns `ok: false` (`unsupported-page`, `layout-changed`) instead of throwing. Add a site rule with the `add-extractor` skill.
+- `jobs/` (spec: `docs/specs/watch-check.md`): BullMQ processors, kept thin, with every dependency injected. `watch-check.ts`: `processWatchCheck` fetches, extracts, baselines or diffs against stored keys, matches new postings and saves postings and unsent alerts in one `saveCheck`, then queues `send-alerts` after a successful check that leaves unsent alerts. `watch-health.ts`: pure `nextHealth` and `isSuspectEmpty`. `send-alerts.ts`: `processSendAlerts` emails a watch's unsent alerts in one message and sets `sentAt`. `enqueue-send-alerts.ts`: `createEnqueueSendAlerts(queue)`, one job per watch (BullMQ deduplication by watch id) with retries.
+- `store/`: `types.ts` (`WatchCheckStore`, `AlertOutbox`), the Postgres implementations `watch-check-store.ts` and `alert-outbox.ts`, and `memory-store.ts`, an in-memory store with the same contract for job tests.
+- `match/types.ts`: `MatchPosting`, the shape of `matchPosting` from `keyword-matching`. `notify/types.ts`: `DeliverAlerts`, the email sender `alert-email` implements.
+
+**Not registered yet (watch-check Decision 5):** `watch-check` and `send-alerts` are not in `processors.ts` until real fetch, extract, match and email implementations are wired. Until then they run only in tests, with fakes.
 
 Planned layout for the watch loop:
 
 - `fetch/`: HTTP client (robots.txt, User-Agent, per-domain rate limit, ETag/Last-Modified), with Playwright fallback.
-- `diff/`: compares postings with the stored set by stable posting key.
 - `match/`: applies include/exclude keywords using the rules in `packages/shared`.
-- `notify/`: Resend email rendering and sending, plus alert dedupe.
-- `jobs/`: BullMQ processors. Keep these thin and call the modules above.
+- `notify/`: Resend email rendering and sending.
 
 ## Watch-loop rules
 
