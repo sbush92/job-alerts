@@ -133,6 +133,10 @@ AC-12 was added after PR #6. The review job ran and succeeded, but posted no com
   - it runs `actions/setup-node` with `node-version-file: .nvmrc` before the Claude step, so the repository's hooks can run;
   - a step after the Claude step fails the job unless the PR has a comment by `github-actions[bot]` created after the job started. A silent run is red, not green.
 
+AC-13 was added with the merge queue on `main` (2026-12-12), which runs the required checks again on a `merge_group` event.
+
+- **AC-13:** Given `ci.yml` and `migration-review.yml`, then both run on `merge_group`, so every required check reports for a queued PR. Given `.github/scripts/merge-queue-pr.sh`, when it runs on a queue ref `refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>` (including a base branch with `/` in its name), then it prints `<n>`; on any other ref it exits 1. `migration-review.yml` calls it, reads that PR's labels from the API, and checks that PR's own changes (`<merge_group.base_sha>...<PR head>`). A group of several PRs gets one entry per PR, so each PR's labels are checked in its own entry.
+
 **Verification procedure (AC-9):** the agent opens this step's PR with the `open-pr` skill and records the CI run and review comment links. It runs `gh api repos/<owner>/<repo>/rulesets/<id>` and records the required checks. It tries `gh pr merge <n> --squash` and records the denial. The human merges and notes that in the PR.
 
 **AC-9 results so far** (PR #6, 2026-12-06):

@@ -37,11 +37,7 @@ jobs:
           REPO: ${{ github.repository }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
         run: |
-          pr="$(printf '%s\n' "$QUEUE_REF" | sed -nE 's#^refs/heads/gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$#\1#p')"
-          if [ -z "$pr" ]; then
-            echo "Can't read the PR number from the merge queue ref $QUEUE_REF" >&2
-            exit 1
-          fi
+          pr="$(bash .github/scripts/merge-queue-pr.sh "$QUEUE_REF")"
           labels="$(gh api "repos/$REPO/issues/$pr/labels?per_page=100" --jq '[.[].name] | join(",")')"
           git fetch --no-tags origin "refs/pull/$pr/head"
           {

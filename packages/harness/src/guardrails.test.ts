@@ -405,12 +405,39 @@ describe('guardrails', () => {
       expect(text).toMatch(/^ {2}migration-review:/m);
     });
 
-    it("merge queue: also runs on merge_group and reads the queued PR's labels from the API", () => {
+    it("pr-loop AC-13: also runs on merge_group and reads the queued PR's labels from the API", () => {
       const text = read(file);
       expect(text).toMatch(/^ {2}merge_group:/m);
+      expect(text).toContain('.github/scripts/merge-queue-pr.sh');
       expect(text).toContain('github.event.merge_group.base_sha');
       expect(text).toMatch(/gh api "repos\/\$REPO\/issues\/\$pr\/labels/);
       expect(text).toContain('refs/pull/$pr/head');
+    });
+
+    it('pr-loop AC-13: merge-queue-pr.sh prints the PR number of a queue ref and rejects others', () => {
+      const script = join(REPO_ROOT, '.github/scripts/merge-queue-pr.sh');
+      const sha = 'a'.repeat(64);
+      const run = (ref: string) => spawnSync('bash', [script, ref], { encoding: 'utf8' });
+      for (const [ref, pr] of [
+        [`refs/heads/gh-readonly-queue/main/pr-40-${sha}`, '40'],
+        [`refs/heads/gh-readonly-queue/main/pr-7-${'b'.repeat(40)}`, '7'],
+        [`refs/heads/gh-readonly-queue/release/2026/pr-123-${sha}`, '123'],
+      ] as const) {
+        const res = run(ref);
+        expect(res.status, ref).toBe(0);
+        expect(res.stdout.trim(), ref).toBe(pr);
+      }
+      for (const ref of [
+        '',
+        'refs/heads/main',
+        `refs/heads/feat/pr-40-${sha}`,
+        `refs/heads/gh-readonly-queue/main/pr-x-${sha}`,
+        `refs/heads/gh-readonly-queue/main/pr-40-${sha}; echo hi`,
+      ]) {
+        const res = run(ref);
+        expect(res.status, ref).toBe(1);
+        expect(res.stdout, ref).toBe('');
+      }
     });
 
     it('AC-6: checks the migration-reviewed label and calls the script', () => {
