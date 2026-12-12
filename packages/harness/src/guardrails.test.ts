@@ -405,6 +405,14 @@ describe('guardrails', () => {
       expect(text).toMatch(/^ {2}migration-review:/m);
     });
 
+    it("merge queue: also runs on merge_group and reads the queued PR's labels from the API", () => {
+      const text = read(file);
+      expect(text).toMatch(/^ {2}merge_group:/m);
+      expect(text).toContain('github.event.merge_group.base_sha');
+      expect(text).toMatch(/gh api "repos\/\$REPO\/issues\/\$pr\/labels/);
+      expect(text).toContain('refs/pull/$pr/head');
+    });
+
     it('AC-6: checks the migration-reviewed label and calls the script', () => {
       const text = read(file);
       expect(text).toContain('migration-reviewed');
