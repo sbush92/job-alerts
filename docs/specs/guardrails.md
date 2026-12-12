@@ -72,6 +72,7 @@ When a subagent hits `maxTurns`, Claude Code returns its output marked partial. 
 **Migration review:**
 
 - New workflow `.github/workflows/migration-review.yml`, job `migration-review`, on `pull_request` (opened, synchronize, reopened, labeled, unlabeled), permissions `contents: read` and `pull-requests: write` (only to remove the label, see AC-13).
+- It also runs on `merge_group` (`checks_requested`), because `main` uses a merge queue (added 2026-12-12, see `pr-loop.md`). That event has no PR or labels, so a step reads the PR number from the queue branch (`gh-readonly-queue/<base>/pr-<n>-<sha>`), the PR's labels from the API, and its head from `refs/pull/<n>/head`. The script then checks that PR's own changes (`<merge_group.base_sha>...<PR head>`) with those labels. Labels are read once per queue run.
 - It lists files changed under `packages/db/migrations/` against the base. If none, it passes. If any, it passes only when the PR has the label `migration-reviewed`, and otherwise fails with "Every migration needs human review: read the SQL, then add the migration-reviewed label".
 - It also fails if a `.sql` file or snapshot that exists on the base is modified, renamed or deleted (`_journal.json` may gain entries).
 - `guard-merge` also denies adding that label: `gh pr edit … --add-label` naming `migration-reviewed` (in any form), `gh label` commands naming it, and `gh api` calls that post it to `…/labels`. Removing it is allowed.

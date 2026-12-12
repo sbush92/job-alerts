@@ -226,6 +226,10 @@ describe('pr-loop', () => {
     const yml = () => read('.github/workflows/ci.yml');
     const jobs = () => jobBlocks(yml());
 
+    it('AC-13: runs on merge_group so queued PRs get their required checks', () => {
+      expect(yml()).toMatch(/^ {2}merge_group:/m);
+    });
+
     it('AC-3: has check, e2e and integration jobs, each with a timeout', () => {
       const j = jobs();
       for (const name of ['check', 'e2e', 'integration']) {

@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue tests each queued PR on top of main before it merges.
+  merge_group:
   push:
     branches: [main]
 
